@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
 import {
   defineTool,
@@ -5,13 +6,17 @@ import {
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import {
+  LangfuseExporter,
   WorkerManager,
   WorkerStore,
   activeWorkerStatuses,
   type SpawnWorkerInput,
+  type WorkerEvent,
   type WorkerRecord,
 } from "@pi-agy-fusion/core";
 import { Type } from "typebox";
+import { RosterOverlay, RosterWidget, type RosterPick } from "./ui/roster.js";
+import { WorkerViewer, type ViewerTheme } from "./ui/worker-viewer.js";
 
 interface RuntimeState {
   manager?: WorkerManager;
@@ -20,6 +25,8 @@ interface RuntimeState {
   unsubscribe?: () => void;
   ctx?: ExtensionContext;
   inactivityTimer?: ReturnType<typeof setInterval>;
+  rosterWidget?: RosterWidget;
+  exporter?: LangfuseExporter;
 }
 
 const state: RuntimeState = {};
@@ -78,6 +85,26 @@ function formatWorker(worker: WorkerRecord): string {
     .join("\n");
 }
 
+function langfuseConfigFromEnv(): {
+  enabled: boolean;
+  host: string;
+  publicKey: string;
+  secretKey: string;
+  exportPayloads: boolean;
+} {
+  const truthy = (value: string | undefined) =>
+    value === "1" || value === "true" || value === "yes";
+  return {
+    enabled: truthy(process.env.PI_AGY_LANGFUSE_ENABLED),
+    host:
+      process.env.LANGFUSE_BASE_URL ?? process.env.LANGFUSE_HOST ?? "https://cloud.langfuse.com",
+    publicKey: process.env.LANGFUSE_PUBLIC_KEY ?? "",
+    secretKey: process.env.LANGFUSE_SECRET_KEY ?? "",
+    // Payloads (prompt text, tool content) only export when explicitly allowed.
+    exportPayloads: truthy(process.env.PI_AGY_LANGFUSE_EXPORT_PAYLOADS),
+  };
+}
+
 async function ensureManager(ctx: ExtensionContext): Promise<WorkerManager> {
   if (state.manager) return state.manager;
   state.init ??= (async () => {
@@ -90,6 +117,17 @@ async function ensureManager(ctx: ExtensionContext): Promise<WorkerManager> {
     });
     state.store = store;
     state.manager = manager;
+    // Langfuse export is opt-in and fully decoupled from worker control flow:
+    // it subscribes to the journal, never blocks or fails worker operations.
+    if (!state.exporter) {
+      const exporter = new LangfuseExporter({
+        store,
+        config: langfuseConfigFromEnv(),
+        stateDir: directory,
+      });
+      if (exporter.enabled) exporter.start();
+      state.exporter = exporter;
+    }
     await manager.reconcile();
     state.unsubscribe = manager.onEvent((event) => {
       void notifyImportant(piRef, state.ctx, event.workerId, event.type, event.data);
@@ -215,14 +253,29 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
 
   pi.on("session_start", async (_event, ctx) => {
     state.ctx = ctx;
-    await ensureManager(ctx);
+    const manager = await ensureManager(ctx);
     startInactivityMonitor(ctx);
+    state.rosterWidget?.dispose();
+    state.rosterWidget = new RosterWidget({
+      manager,
+      setWidget: (id, lines) => {
+        try {
+          ctx.ui.setWidget(id, lines);
+        } catch {
+          // Widgets are unavailable outside interactive mode.
+        }
+      },
+    });
   });
 
   pi.on("session_shutdown", async () => {
     state.unsubscribe?.();
+    state.rosterWidget?.dispose();
+    state.rosterWidget = undefined;
     if (state.inactivityTimer) clearInterval(state.inactivityTimer);
     state.inactivityTimer = undefined;
+    await state.exporter?.stop().catch(() => {});
+    state.exporter = undefined;
     await state.manager?.shutdown();
     state.manager = undefined;
     state.store = undefined;
@@ -533,23 +586,222 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
     }),
   );
 
+  pi.registerTool(
+    defineTool({
+      name: "worker_trace",
+      label: "Query Worker Trace",
+      description:
+        "Query Langfuse observations for a worker trace. Returns a bounded summary — never raw payloads. Requires Langfuse export to be enabled.",
+      promptSnippet: "Query the Langfuse trace summary for one worker",
+      parameters: Type.Object({
+        workerId: Type.String({
+          description: "Worker id; the OTel trace id derives deterministically from it.",
+        }),
+      }),
+      annotations: { readOnlyHint: true },
+      async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+        await ensureManager(ctx);
+        const exporter = state.exporter;
+        const cfg = langfuseConfigFromEnv();
+        if (!exporter?.enabled) {
+          return text(
+            "Langfuse export is disabled. Set PI_AGY_LANGFUSE_ENABLED=true plus LANGFUSE_PUBLIC_KEY/LANGFUSE_SECRET_KEY in the environment.",
+          );
+        }
+        try {
+          const auth = Buffer.from(`${cfg.publicKey}:${cfg.secretKey}`).toString("base64");
+          // Langfuse Cloud removed the v3 trace endpoints on 2026-11-16: query
+          // v2 observations filtered by the deterministic OTel trace id, which
+          // is sha256("worker:<workerId>") truncated to 32 hex chars.
+          const traceHex = createHash("sha256")
+            .update(`worker:${params.workerId}`)
+            .digest("hex")
+            .slice(0, 32);
+          const end = new Date(Date.now() + 60_000).toISOString();
+          const start = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 10_000);
+          let response: Response;
+          try {
+            response = await fetch(
+              `${cfg.host}/api/public/v2/observations?fields=core,basic&fromStartTime=${encodeURIComponent(start)}&toStartTime=${encodeURIComponent(end)}&traceId=${traceHex}`,
+              { headers: { authorization: `Basic ${auth}` }, signal: controller.signal },
+            );
+          } finally {
+            clearTimeout(timeout);
+          }
+          if (!response.ok) {
+            return text(`Langfuse query failed: HTTP ${response.status}`);
+          }
+          const payload = (await response.json()) as {
+            data?: Array<{
+              type?: string;
+              name?: string;
+              level?: string;
+              startTime?: string;
+              endTime?: string;
+              parentObservationId?: string;
+            }>;
+          };
+          const observations = payload.data ?? [];
+          const stats = exporter.stats();
+          if (observations.length === 0) {
+            return text(
+              `No Langfuse observations for ${params.workerId} (trace ${traceHex}) yet.\nexport queue: ${stats.queued} pending, ${stats.failed} failed — export may lag or be failing.`,
+            );
+          }
+          const errors = observations.filter((o) => o.level === "ERROR").length;
+          const root = observations.find((o) => !o.parentObservationId);
+          return text(
+            [
+              `trace id: ${traceHex}`,
+              `observations: ${observations.length} (${errors} errors)`,
+              root
+                ? `root: ${root.name ?? "?"} (${root.startTime ?? "?"} → ${root.endTime ?? "open"})`
+                : "root span not yet exported",
+              ...observations
+                .slice(0, 15)
+                .map(
+                  (o) =>
+                    `  - ${o.type ?? "?"} ${o.name ?? "?"}${o.level === "ERROR" ? " [ERROR]" : ""}`,
+                ),
+              `export health: ${stats.queued} queued, ${stats.dropped} dropped, ${stats.failed} failed`,
+            ].join("\n"),
+            { traceId: traceHex, observations: observations.length, errors } as never,
+          );
+        } catch (error) {
+          return text(
+            `Langfuse query error: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      },
+    }),
+  );
+
+  pi.registerTool(
+    defineTool({
+      name: "langfuse_export_status",
+      label: "Langfuse Export Status",
+      description: "Report Langfuse exporter health: queue depth, drops, failures, checkpoints.",
+      promptSnippet: "Report Langfuse exporter health",
+      parameters: Type.Object({}),
+      annotations: { readOnlyHint: true },
+      async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
+        await ensureManager(ctx);
+        const exporter = state.exporter;
+        if (!exporter) return text("Langfuse exporter not initialized.");
+        const stats = exporter.stats();
+        return text(JSON.stringify(stats, null, 2), stats as never);
+      },
+    }),
+  );
+
   pi.registerCommand("agy-workers", {
-    description: "Show compact Antigravity worker roster",
+    description: "Interactive Antigravity worker roster (activity viewer, steering, requests)",
     handler: async (_args, ctx) => {
       const manager = await ensureManager(ctx);
-      const workers = manager.listWorkers();
-      const body = workers.length
-        ? workers
-            .map(
-              (worker) =>
-                `${worker.workerId}  ${worker.status.padEnd(18)}  ${worker.title ?? worker.prompt.slice(0, 60)}`,
-            )
-            .join("\n")
-        : "No Antigravity workers recorded.";
-      pi.sendMessage(
-        { customType: "pi-agy-worker-roster", content: body, display: true },
-        { triggerTurn: false },
-      );
+      if (ctx.mode !== "tui") {
+        const workers = manager.listWorkers();
+        const body = workers.length
+          ? workers
+              .map(
+                (worker) =>
+                  `${worker.workerId}  ${worker.status.padEnd(18)}  ${worker.title ?? worker.prompt.slice(0, 60)}`,
+              )
+              .join("\n")
+          : "No Antigravity workers recorded.";
+        pi.sendMessage(
+          { customType: "pi-agy-worker-roster", content: body, display: true },
+          { triggerTurn: false },
+        );
+        return;
+      }
+      // Roster → viewer loop: closing a viewer returns to the roster until the
+      // user closes the roster itself.
+      for (;;) {
+        const pick = await ctx.ui.custom<RosterPick | undefined>(
+          (tui, theme, keybindings, done) =>
+            new RosterOverlay(tui, asViewerTheme(theme), keybindings, manager, done),
+          { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: "60%" } },
+        );
+        if (!pick || pick.action === "close") return;
+        if (pick.action === "view") {
+          await openWorkerViewer(ctx, manager, pick.workerId);
+        }
+      }
     },
   });
+
+  pi.registerCommand("agy-worker", {
+    description: "Open the live activity viewer for one worker: /agy-worker <workerId>",
+    handler: async (args, ctx) => {
+      const manager = await ensureManager(ctx);
+      const workerId = args.trim();
+      if (!workerId) {
+        ctx.ui.notify("usage: /agy-worker <workerId>", "error");
+        return;
+      }
+      if (!manager.getWorker(workerId)) {
+        ctx.ui.notify(`unknown worker: ${workerId}`, "error");
+        return;
+      }
+      if (ctx.mode !== "tui") {
+        ctx.ui.notify("/agy-worker requires interactive mode", "error");
+        return;
+      }
+      await openWorkerViewer(ctx, manager, workerId);
+    },
+  });
+}
+
+function asViewerTheme(theme: unknown): ViewerTheme {
+  const themed = theme as {
+    fg?: (token: string, text: string) => string;
+    bold?: (text: string) => string;
+  };
+  return {
+    fg: (token, text) => {
+      try {
+        return themed.fg?.(token as never, text) ?? text;
+      } catch {
+        return text;
+      }
+    },
+    bold: (text) => themed.bold?.(text) ?? text,
+  };
+}
+
+async function openWorkerViewer(
+  ctx: ExtensionContext,
+  manager: WorkerManager,
+  workerId: string,
+): Promise<void> {
+  await ctx.ui.custom<undefined>(
+    (tui, theme, keybindings, done) =>
+      new WorkerViewer(
+        tui,
+        asViewerTheme(theme),
+        keybindings,
+        {
+          getWorker: () => manager.getWorker(workerId),
+          getEvents: (limit) => manager.workerActivity(workerId, { limit: limit ?? 500 }).events,
+          subscribe: (listener) =>
+            manager.onEvent((event: WorkerEvent) => {
+              if (event.workerId === workerId) listener(event);
+            }),
+          steer: (text) => manager.steerWorker(workerId, text),
+          cancel: () => manager.cancelWorker(workerId),
+          respondPermission: (requestId, optionId) =>
+            manager.respondPermission(workerId, requestId, optionId),
+          cancelPermission: (requestId) => manager.cancelPermission(workerId, requestId),
+          respondElicitation: (requestId, response) =>
+            manager.respondElicitation(workerId, requestId, response as never),
+        },
+        done,
+      ),
+    {
+      overlay: true,
+      overlayOptions: { anchor: "center", width: "90%", maxHeight: "70%" },
+    },
+  );
 }

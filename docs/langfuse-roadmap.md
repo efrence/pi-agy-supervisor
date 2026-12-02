@@ -1,4 +1,14 @@
-# Roadmap de integración Langfuse
+# Langfuse integration roadmap
+
+> **Actualización 2026-12-02 (implementado en fase 4):** Langfuse Cloud **eliminó la API v3 de ingestion el 2026-11-16** — el endpoint clásico `POST /api/public/ingestion` responde 410 para todo excepto scores. El exporter implementado usa **OTLP/HTTP JSON** contra `POST {host}/api/public/otel/v1/traces`, validado end-to-end contra Langfuse Cloud v4.92.0 (spans de worker, tools y events visibles en el proyecto real). Las queries usan `GET /api/public/v2/observations?traceId=<hex>` (los endpoints v3 de traces también están retirados). Las secciones de abajo describen el diseño original; donde difieren, manda esta nota y el código en `packages/core/src/infrastructure/langfuse/`.
+>
+> Decisiones de diseño OTel que reemplazan supuestos v3:
+>
+> - **Los spans OTel no admiten upsert.** Se emiten una sola vez al terminar: tool calls exportan al completar/fallar, el root span del worker exporta al llegar a estado terminal. Operaciones cortas siguen exportando incrementalmente; no dependemos de un span largo para actividad en vivo.
+> - **IDs deterministas en hex:** `traceId = sha256("worker:<workerId>")[0:32]`, spans derivados igual. Replay tras restart reproduce ids idénticos; checkpoints en `langfuse-checkpoints.json` suprimen re-emisión de spans ya confirmados. Duplicados residuales solo si el proceso muere entre el POST exitoso y la escritura del checkpoint (at-least-once documentado).
+> - **El traceId ya no es el workerId literal** — es el hex derivado. El tool `worker_trace` hace la conversión internamente.
+> - El mapping `langfuse.observation.type=event` funciona: los steer/requests aparecen como EVENTs en la vista de Langfuse (verificado en cloud).
+
 
 ## Estado actual
 

@@ -141,3 +141,36 @@ Si cambió integración real, añade probe real contra la versión instalada y a
 - resume/load después de cerrar proceso;
 - comparación por upstream model;
 - exportador Langfuse cuando exista.
+
+## Validación fases 3–4 (2026-12-02)
+
+### Harness real con modelo económico
+
+Suite de scenario probes ejecutada contra `agy acp` real usando el alias `gemini-4-neon` → `baidu/ernie-5.5-flash-preview:free` en CLIProxyAPI (OpenRouter, costo $0). Resultados y evidencia en `docs/capability-matrix.md` — en resumen: permisos y elicitation verificados end-to-end, steering con semántica de cola documentada, resume cross-process aceptado pero sin continuidad de contexto confiable, concurrencia same-process y two-process verificada.
+
+### Langfuse cloud end-to-end
+
+Validación real contra Langfuse Cloud v4.92.0 con las keys del usuario (nunca escritas al journal ni al repo):
+
+1. Se registró un worker sintético en un store temporal y se journalizó un lifecycle completo (register → start → tool_call → tool_call_update → steer → completed).
+2. El exporter OTLP envió 3 spans; stats `sent=3, failed=0, queued=0`.
+3. `GET /api/public/v2/observations?traceId=<sha256-hex>` devolvió exactamente las 3 observaciones: root SPAN `pi-agy-fusion validation worker`, tool SPAN `write_file validation` y EVENT `steer`, con jerarquía parent/child correcta.
+
+Hallazgo crítico de plataforma: la API v3 de ingestion y los endpoints v3 de traces fueron retirados de Langfuse Cloud el 2026-11-16. El diseño OTLP y la query v2 documentados en `docs/langfuse-roadmap.md` son el único camino soportado.
+
+### Tests deterministas del exporter
+
+`packages/core/src/infrastructure/langfuse/exporter.test.ts` (10 tests): mapping de lifecycle completo a spans OTLP, no-emisión de spans en progreso, cierre de tools colgados al terminar el worker, exclusión de message chunks, retry con backoff sin avanzar checkpoints, cola acotada con drop-oldest, replay post-restart con supresión por checkpoint (atrapó un bug real de parseo de checkpoints en desarrollo), aislamiento total de fallos de red, redacción de payloads con truncado y claves sensibles.
+
+### Resiliencia (fase 5)
+
+Cobertura existente verificada en la suite:
+
+- restart/reconciliation: workers vivos cuyo runtime murió se marcan `disconnected`; stale pending requests se invalidan por `runtimeId` (worker-manager.test.ts);
+- export outage: red caída no afecta control flow, backoff exponencial, recovery posterior sin pérdida dentro de la cola acotada (exporter tests);
+- crash mid-flush: duplicados residuales posibles solo entre POST exitoso y checkpoint write — ventana de microsegundos, documentada como at-least-once;
+- workspaces concurrentes: tests de git worktree y rejection de colisiones;
+- journal integrity: `uv run python/journal_verify.py` sobre events.jsonl.
+
+Ejercicio pendiente honesto: kill -9 de un proceso agy real mid-turn con export activo, verificando que reconcile marca disconnected y el root span exporta con status ERROR. Los mecanismos individuales están probados; el ejercicio integrado queda como validación manual recomendada antes de uso intensivo.
+

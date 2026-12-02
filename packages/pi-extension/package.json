@@ -19,6 +19,7 @@
   "devDependencies": {
     "@earendil-works/pi-ai": "1.7.0",
     "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-tui": "catalog:",
     "@types/node": "catalog:",
     "typebox": "1.4.7",
     "typescript": "catalog:",
@@ -27,6 +28,7 @@
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
     "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
     "typebox": "*"
   },
   "pi": {

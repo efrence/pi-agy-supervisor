@@ -6,6 +6,9 @@ settings:
 
 catalogs:
   default:
+    '@earendil-works/pi-tui':
+      specifier: 1.7.0
+      version: 1.7.0
     '@types/node':
       specifier: ^26.6.5
       version: 26.6.11
@@ -74,6 +77,9 @@ importers:
       '@earendil-works/pi-coding-agent':
         specifier: 1.7.0
         version: 1.7.0(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(ws@8.23.1)(zod@4.6.7)
+      '@earendil-works/pi-tui':
+        specifier: 'catalog:'
+        version: 1.7.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11

@@ -2,12 +2,14 @@ packages:
   - packages/*
   - tools/*
 
-catalogMode: prefer
-
 catalog:
+  "@earendil-works/pi-tui": 1.7.0
   "@types/node": ^26.6.5
   typescript: ^7.0.2
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
   vite-plus: 1.8.0
+
+catalogMode: prefer
+
 overrides:
   vite@*: "catalog:"
