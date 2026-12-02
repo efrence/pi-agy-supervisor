@@ -8,6 +8,7 @@
 
 ## Operación
 
+- [`how-to-use-agy-workers.md`](how-to-use-agy-workers.md): guía práctica de uso diario — comandos, teclas, flujo y caveats.
 - [`pi-extension.md`](pi-extension.md): tools Pi, comandos, notificaciones y aislamiento de contexto.
 - [`worker-lifecycle.md`](worker-lifecycle.md): estados, steering, cancelación y requests.
 - [`workspaces.md`](workspaces.md): worktrees, colisiones y política de no borrado.
@@ -23,4 +24,4 @@
 
 ## Futuro
 
-- [`langfuse-roadmap.md`](langfuse-roadmap.md): integración asíncrona pendiente.
+- [`langfuse-roadmap.md`](langfuse-roadmap.md): diseño de la integración Langfuse (implementada vía OTLP en fase 4).
