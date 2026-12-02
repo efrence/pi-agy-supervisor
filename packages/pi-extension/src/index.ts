@@ -249,7 +249,7 @@ async function notifyImportant(
   try {
     pi.sendMessage(
       { customType: "pi-agy-worker-notification", content: message, display: false },
-      { triggerTurn: true, deliverAs: "nextTurn" },
+      { triggerTurn: true, deliverAs: "followUp" },
     );
   } catch {
     // Hosts without custom-message scheduling still receive the UI notification.
@@ -307,7 +307,7 @@ function startHeartbeat(_ctx: ExtensionContext): void {
           content: `<worker-notification>\n<type>heartbeat</type>\n<active_workers>${active.length}</active_workers>\n${lines}\n<next_action>Active workers still running. Inspect with worker_status only if useful; report meaningful progress or act on problems, otherwise end your turn quietly without messaging the user.</next_action>\n</worker-notification>`,
           display: false,
         },
-        { triggerTurn: true, deliverAs: "nextTurn" },
+        { triggerTurn: true, deliverAs: "followUp" },
       );
     } catch {
       // Hosts without custom-message scheduling simply skip heartbeats.
@@ -339,7 +339,7 @@ function startInactivityMonitor(ctx: ExtensionContext): void {
             content: `<worker-notification>\n<type>inactivity_suspected</type>\n<worker_id>${worker.workerId}</worker_id>\n<quiet_ms>${ageMs}</quiet_ms>\n<next_action>Use worker_status; do not treat quietness as proof of failure.</next_action>\n</worker-notification>`,
             display: false,
           },
-          { triggerTurn: true, deliverAs: "nextTurn" },
+          { triggerTurn: true, deliverAs: "followUp" },
         );
       } catch {
         // UI notification remains available in hosts without scheduled custom messages.
