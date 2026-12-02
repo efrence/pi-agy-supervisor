@@ -92,7 +92,7 @@ Al cerrar el visor se vuelve al roster; al cerrar el roster se sale del todo.
 
 ## Skill del supervisor
 
-El paquete incluye el skill `supervising-agy-workers` (`skills/supervising-agy-workers/SKILL.md`) que pi carga automáticamente con la extensión. Le enseña al modelo supervisor el conocimiento operativo que no cabe en descripciones de tools: los 8 ids de modelo válidos (y por qué los nombres upstream no sirven), prompts autocontenidos, disciplina de monitoreo sin polling, semántica de cola del steering, y la obligación de responder permisos pronto. Si el supervisor comete errores de uso (modelos inválidos, settings faltantes), revisa primero que el skill esté cargado.
+El paquete incluye el skill `supervise-task` (`skills/supervise-task/SKILL.md`) que pi carga automáticamente con la extensión. Le enseña al modelo supervisor el conocimiento operativo que no cabe en descripciones de tools: los 8 ids de modelo válidos (y por qué los nombres upstream no sirven), prompts autocontenidos, disciplina de monitoreo sin polling, semántica de cola del steering, y la obligación de responder permisos pronto. Si el supervisor comete errores de uso (modelos inválidos, settings faltantes), revisa primero que el skill esté cargado.
 
 ## Credenciales de workers (env file)
 
