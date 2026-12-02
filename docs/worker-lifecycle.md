@@ -1,6 +1,6 @@
 # Worker lifecycle
 
-## Estados
+## States
 
 ```mermaid
 stateDiagram-v2
@@ -24,121 +24,121 @@ stateDiagram-v2
     waiting_input --> disconnected
 ```
 
-`disconnected` no significa necesariamente que el worker murió. Significa que este supervisor ya no tiene un runtime vivo que pueda probar su estado.
+`disconnected` does not necessarily mean the worker died. It means this supervisor no longer has a live runtime it can use to verify the worker's state.
 
-## Identidad
+## Identity
 
-Cada worker tiene:
+Every worker has:
 
-- `workerId`: identidad local estable;
-- `taskId`: unidad de negocio/delegación;
-- `piSessionId`: sesión supervisora opcional;
-- `acpSessionId`: sesión protocolar cuando existe;
-- `runtimeId`: instancia viva concreta del proceso/cliente.
+- `workerId`: a stable local identity;
+- `taskId`: the business or delegation unit;
+- `piSessionId`: an optional supervisor session;
+- `acpSessionId`: the protocol session, when one exists;
+- `runtimeId`: the concrete live process or client instance.
 
-`runtimeId` es fundamental para requests: un `requestId` solo puede responderse si pertenece al runtime actual.
+`runtimeId` is essential for requests: a `requestId` can be answered only if it belongs to the current runtime.
 
 ## Spawn
 
-`worker_spawn` hace dos cosas separadas:
+`worker_spawn` does two separate things:
 
-1. registra el worker en el journal como `queued` y devuelve rápido;
-2. permite que la cola lo arranque cuando haya slot.
+1. records the worker in the journal as `queued` and returns immediately;
+2. lets the queue start it when a slot is free.
 
-Esto evita que el supervisor quede bloqueado esperando inicialización de proceso/modelo.
+That keeps the supervisor from blocking on process or model startup.
 
 ## Running
 
-El estado `running` indica que el runtime está vivo y no hay request abierta. No implica que el modelo esté produciendo tokens en ese instante; puede estar ejecutando una tool silenciosa.
+The `running` state means the runtime is alive and no request is open. It does not mean the model is producing tokens at that moment; it may be running a silent tool.
 
 ## Waiting states
 
 ### `waiting_permission`
 
-Se activa cuando ACP llama al cliente con permission request. Se guarda:
+This state is entered when ACP calls the client with a permission request. The following are stored:
 
 - `requestId`;
 - `workerId`;
 - `runtimeId`;
 - `acpSessionId`;
 - summary;
-- options ofrecidas;
-- details acotados del request.
+- offered options;
+- bounded request details.
 
-El request permanece abierto hasta que:
+The request stays open until:
 
-- supervisor/human policy lo responde;
-- se cancela;
-- runtime termina y lo invalida.
+- supervisor or human policy answers it;
+- it is cancelled;
+- the runtime exits and invalidates it.
 
 ### `waiting_input`
 
-Se activa para elicitation/question. El response usa las acciones del protocolo (`accept`, `decline`, `cancel`) y opcionalmente contenido de formulario.
+This state is entered for elicitation or a question. The response uses the protocol actions (`accept`, `decline`, `cancel`) and, optionally, form content.
 
 ## Respond
 
-`worker_respond` valida:
+`worker_respond` checks that:
 
-- worker existe;
-- request existe;
-- request sigue `open`;
-- request pertenece al runtime vivo actual;
-- permission option está entre las opciones ofrecidas.
+- the worker exists;
+- the request exists;
+- the request is still `open`;
+- the request belongs to the current live runtime;
+- the permission option is one of the options that were offered.
 
-Errores esperados:
+Expected errors:
 
-- request inexistente;
-- request ya cerrado;
-- runtime stale;
-- option inválida.
+- request not found;
+- request already closed;
+- stale runtime;
+- invalid option.
 
 ## Steering
 
-`worker_steer` envía otro `session/prompt` a la misma sesión activa.
+`worker_steer` sends another `session/prompt` to the same active session.
 
-No altera el prompt original ni reemplaza cancelación. Puede coexistir con el turno actual según semántica ACP/harness. Se registra `worker_steered`; si el request falla, `worker_steer_failed`.
+It does not change the original prompt, and it is not a substitute for cancellation. It may coexist with the current turn, depending on ACP and harness semantics. A successful send is recorded as `worker_steered`; if the request fails, `worker_steer_failed`.
 
-## Cancelación
+## Cancellation
 
-`worker_cancel` tiene dos comportamientos:
+`worker_cancel` has two behaviors:
 
-- queued: quita de la cola y marca `cancelled`;
-- activo: envía `session/cancel` y registra `worker_cancel_sent`.
+- queued: removes the worker from the queue and marks it `cancelled`;
+- active: sends `session/cancel` and records `worker_cancel_sent`.
 
-El estado terminal se confirma cuando el prompt devuelve `stopReason=cancelled` o el runtime termina coherentemente.
+The terminal state is confirmed when the prompt returns `stopReason=cancelled`, or when the runtime exits in a consistent way.
 
 ## Completion
 
-`completed` se usa solo para `stopReason=end_turn`. El resultado incluye texto de chunks observados, acotado en memoria. No se inventan campos como coste/tokens si ACP no los expone.
+`completed` is used only for `stopReason=end_turn`. The result includes the text of observed chunks, bounded in memory. Fields such as cost or tokens are not invented when ACP does not expose them.
 
 ## Failure
 
-`failed` representa fallo de arranque/auth/prompt o un stop reason no terminal esperado. El error incluye mensaje/código/stack limitado cuando existe.
+`failed` covers startup, auth, or prompt failure, or a stop reason that is not an expected terminal outcome. When present, the error includes a bounded message, code, and stack.
 
-## Disconnected y restart
+## Disconnected and restart
 
-Antes de usar un journal restaurado, `reconcile()` recorre workers activos:
+Before a restored journal is used, `reconcile()` walks active workers and:
 
-- invalida requests abiertos;
-- marca `disconnected`;
-- registra `worker_reconciled`.
+- invalidates open requests;
+- marks them `disconnected`;
+- records `worker_reconciled`.
 
-Esto evita responder requests antiguos que podrían pertenecer a un proceso muerto o desconocido.
+That prevents answers to old requests that may belong to a dead or unknown process.
 
-## Inactividad
+## Inactivity
 
-La extensión emite `inactivity_suspected` cuando un worker activo no tiene actividad por un umbral. Es una sospecha operativa, no un estado de dominio.
+The extension emits `inactivity_suspected` when an active worker has had no activity past a threshold. This is an operational suspicion, not a domain state.
 
-Razón: una tool legítima puede tardar minutos sin emitir updates.
+Reason: a legitimate tool can run for minutes without emitting updates.
 
 ## Cleanup
 
-El cierre del runtime libera proceso/cliente. No borra:
+Closing the runtime releases the process and client. It does not delete:
 
-- journal;
-- worktree;
-- archivos producidos;
-- branch git;
-- identificadores de sesión.
+- the journal;
+- the worktree;
+- produced files;
+- the git branch;
+- session identifiers.
 
-La destrucción de conversaciones ACP (`session/delete`/`close`) queda para una política posterior validada.
+Destroying ACP conversations (`session/delete` / `close`) is left to a later, validated policy.

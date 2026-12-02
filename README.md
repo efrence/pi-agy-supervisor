@@ -1,72 +1,72 @@
 # pi-agy-fusion
 
-Supervisor en [Pi](https://github.com/earendil-works/pi) que delega trabajo de implementación a workers independientes ejecutados por el harness oficial de Antigravity mediante `agy acp` y el Agent Client Protocol (ACP).
+A supervisor in [Pi](https://github.com/earendil-works/pi) that delegates implementation work to independent workers running on the official Antigravity harness through `agy acp` and the Agent Client Protocol (ACP).
 
-Las fases 0–4 están implementadas: base operativa (identidad estable, control de sesiones ACP, journal recuperable, permisos/preguntas accionables, steering, cancelación, workspaces aislados), UI en vivo dentro de Pi (roster, visor de actividad, composer de steering) y exportación OTLP a Langfuse validada contra cloud real. La matriz de capacidades registra evidencia de probes contra el harness real.
+Phases 0–4 are implemented: the operational foundation (stable identity, ACP session control, recoverable journal, actionable permissions and questions, steering, cancellation, isolated workspaces), a live UI inside Pi (roster, activity viewer, steering composer), and OTLP export to Langfuse validated against real cloud. The capability matrix records probe evidence against the real harness.
 
-> Estado: validado con harness real y exportación Langfuse end-to-end contra cloud. Los comportamientos dependientes de modelo/harness tienen evidencia registrada en [`docs/capability-matrix.md`](docs/capability-matrix.md) — léela antes de asumir semántica de steering o resume.
+> Status: validated with the real harness and end-to-end Langfuse export against cloud. Model- and harness-dependent behavior has recorded evidence in [`docs/capability-matrix.md`](docs/capability-matrix.md) — read it before assuming steering or resume semantics.
 
-## Principios arquitectónicos
+## Architectural principles
 
-1. **Pi es el supervisor.** El modelo principal vive en Pi y solo recibe notificaciones compactas o detalles que solicita explícitamente.
-2. **Antigravity sigue siendo el worker runtime.** No reimplementamos su agent loop, tools, permisos ni autenticación.
-3. **El journal local es la fuente operativa de verdad.** Langfuse será histórico/telemetría, nunca el mecanismo de control en vivo.
-4. **Nada de actividad detallada entra automáticamente al contexto del supervisor.** `worker_activity` es explícita, paginada y acotada.
-5. **Los requests stale no se responden.** Después de restart/disconnect se invalidan y se marcan como desconectados.
-6. **Sin mutación oculta del entorno del usuario.** Las settings de Antigravity pueden materializarse por worker con `--gemini-dir` aislado.
-7. **Sin borrado automático de workspaces.** Los worktrees se crean de forma determinista y las colisiones fallan en vez de reutilizar o eliminar.
+1. **Pi is the supervisor.** The primary model lives in Pi and receives only compact notifications or details it explicitly requests.
+2. **Antigravity remains the worker runtime.** We do not reimplement its agent loop, tools, permissions, or authentication.
+3. **The local journal is the operational source of truth.** Langfuse is history and telemetry, never the live control path.
+4. **Detailed activity never enters the supervisor context automatically.** `worker_activity` is explicit, paginated, and bounded.
+5. **Stale requests are not answered.** After restart or disconnect they are invalidated and marked disconnected.
+6. **No hidden mutation of the user environment.** Antigravity settings can be materialized per worker with an isolated `--gemini-dir`.
+7. **No automatic workspace deletion.** Worktrees are created deterministically; collisions fail instead of being reused or removed.
 
-## Organización Domain-Driven Design
+## Domain-Driven Design organization
 
-El monorepo usa una arquitectura DDD ligera y explícita:
+The monorepo uses a light, explicit DDD architecture:
 
 ```text
 packages/
   core/
     src/
       domain/
-        worker/              # lenguaje ubicuo y estado del agregado Worker
+        worker/              # ubiquitous language and Worker aggregate state
       application/
-        worker-manager.ts    # casos de uso: spawn, steer, cancel, respond, reconcile
+        worker-manager.ts    # use cases: spawn, steer, cancel, respond, reconcile
       infrastructure/
-        acp/                 # adapter ACP + proceso agy + simulador de protocolo
-        persistence/         # WorkerStore, JSONL journal y snapshots
-        workspace/           # adapter git-worktree
-        langfuse/            # exporter OTLP: cola acotada, backoff, checkpoints, redacción
-      shared/                # shared kernel pequeño: ids, tiempo, errores, JSON seguro
+        acp/                 # ACP adapter + agy process + protocol simulator
+        persistence/         # WorkerStore, JSONL journal and snapshots
+        workspace/           # git-worktree adapter
+        langfuse/            # OTLP exporter: bounded queue, backoff, checkpoints, redaction
+      shared/                # small shared kernel: ids, time, errors, safe JSON
   pi-extension/
-    src/index.ts             # interfaz supervisora: tools Pi, comandos y notificaciones
-    src/ui/                  # roster widget/overlay, visor de worker, content builder
+    src/index.ts             # supervisor interface: Pi tools, commands, and notifications
+    src/ui/                  # roster widget/overlay, worker viewer, content builder
   capability-probe/
-    src/                     # interfaz de validación de capacidades reales/mocks
-python/                      # utilidades independientes de validación de journal
-tests/fixtures/              # fixtures de protocolo/journal
+    src/                     # real/mock capability validation interface
+python/                      # standalone journal validation utilities
+tests/fixtures/              # protocol/journal fixtures
 ```
 
 ### Bounded contexts
 
-| Contexto                                                       | Responsabilidad                                                       | No hace                                                                   |
+| Context                                                        | Responsibility                                                        | Does not                                                                  |
 | -------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Worker Orchestration (`core/domain` + `core/application`)      | identidad, lifecycle, decisiones de control y coordinación de workers | hablar JSON-RPC directamente fuera del adapter ni renderizar UI           |
-| ACP Infrastructure (`core/infrastructure/acp`)                 | transporte/process ownership y traducción protocolar                  | decidir política de workers                                               |
-| Persistence Infrastructure (`core/infrastructure/persistence`) | journal, replay, snapshots, ordering                                  | interpretar semántica de negocio más allá del estado persistido           |
-| Workspace Infrastructure (`core/infrastructure/workspace`)     | asignación git-worktree                                               | limpiar/reutilizar worktrees automáticamente                              |
-| Supervisor Interface (`pi-extension`)                          | exponer casos de uso a Pi y notificar concisamente                    | ejecutar tools del worker ni retransmitir transcript completo por defecto |
-| Capability Validation (`capability-probe`)                     | medir capacidades reales/mocks y producir evidencia                   | alterar control operativo de workers                                      |
-| Journal Utilities (`python`)                                   | validación externa simple del formato JSONL                           | ser la fuente de verdad en runtime                                        |
+| Worker Orchestration (`core/domain` + `core/application`)      | identity, lifecycle, control decisions, and worker coordination       | speak JSON-RPC directly outside the adapter, or render UI                 |
+| ACP Infrastructure (`core/infrastructure/acp`)                 | transport, process ownership, and protocol translation                | decide worker policy                                                      |
+| Persistence Infrastructure (`core/infrastructure/persistence`) | journal, replay, snapshots, ordering                                  | interpret business semantics beyond persisted state                       |
+| Workspace Infrastructure (`core/infrastructure/workspace`)     | git-worktree allocation                                               | clean up or reuse worktrees automatically                                 |
+| Supervisor Interface (`pi-extension`)                          | expose use cases to Pi and notify concisely                          | run worker tools or relay the full transcript by default                  |
+| Capability Validation (`capability-probe`)                     | measure real and mock capabilities and produce evidence               | alter operational control of workers                                      |
+| Journal Utilities (`python`)                                   | simple external validation of the JSONL format                        | be the runtime source of truth                                            |
 
-Detalles en [`docs/domain-driven-design.md`](docs/domain-driven-design.md) y [`docs/architecture.md`](docs/architecture.md).
+Details in [`docs/domain-driven-design.md`](docs/domain-driven-design.md) and [`docs/architecture.md`](docs/architecture.md).
 
-## Requisitos
+## Requirements
 
-- Node.js `>=22.19.0` (validado con 22.23.5)
+- Node.js `>=22.19.0` (validated with 22.23.5)
 - pnpm 10.x
-- uv/Python para utilidades opcionales
+- uv/Python for optional utilities
 - Pi 1.7.x
 - Antigravity CLI `agy` 1.5.x
-- git para worktrees
+- git for worktrees
 
-Verifica:
+Verify:
 
 ```bash
 node --version
@@ -75,20 +75,20 @@ pi --version
 agy --version
 ```
 
-## Instalación y validación
+## Install and validate
 
 ```bash
 pnpm install
 pnpm ready
 ```
 
-`pnpm ready` ejecuta:
+`pnpm ready` runs:
 
-1. `vp check` — formato, lint y typecheck;
-2. tests de todos los paquetes;
-3. builds de todos los paquetes.
+1. `vp check` — format, lint, and typecheck;
+2. tests for every package;
+3. builds for every package.
 
-Comandos individuales:
+Individual commands:
 
 ```bash
 pnpm check
@@ -98,46 +98,46 @@ pnpm probe:mock
 uv run python/journal_verify.py tests/fixtures/events.jsonl
 ```
 
-## Cargar la extensión en Pi
+## Load the extension in Pi
 
-Desde la raíz del repo, después de `pnpm build`:
+From the repo root, after `pnpm build`:
 
 ```bash
-pi install ./packages/pi-extension -l    # project-local (este repo, requiere aprobar confianza)
-pi install ./packages/pi-extension       # global (todos los proyectos)
+pi install ./packages/pi-extension -l    # project-local (this repo, requires trust approval)
+pi install ./packages/pi-extension       # global (all projects)
 ```
 
-Notas operativas:
+Operational notes:
 
-- El `package.json` de la extensión declara `"pi": { "extensions": ["./src/index.ts"] }`; sin ese campo pi ignora el paquete silenciosamente.
-- `.pi/settings.json` del repo ya viene cableado — al abrir pi dentro del repo y aprobar la confianza, la extensión carga sola.
-- `/reload` recarga la extensión tras editar código.
-- Verificación rápida dentro de pi: `> qué tools worker_* tienes disponibles?` debería listar nueve.
+- The extension `package.json` declares `"pi": { "extensions": ["./src/index.ts"] }`; without that field, pi silently ignores the package.
+- The repo `.pi/settings.json` is already wired — open pi inside the repo, approve trust, and the extension loads on its own.
+- `/reload` reloads the extension after code edits.
+- Quick check inside pi: `> what worker_* tools do you have available?` should list nine.
 
-Pi necesita su propio provider configurado para el supervisor (independiente de la auth de los workers). Para usar CLIProxyAPI como provider del supervisor — protocolo Anthropic directo en `:8317`, sin daemon intermedio — ver [`docs/configuration.md`](docs/configuration.md).
+Pi needs its own provider configured for the supervisor (independent of worker auth). To use CLIProxyAPI as the supervisor provider — direct Anthropic protocol on `:8317`, with no intermediate daemon — see [`docs/configuration.md`](docs/configuration.md).
 
-## Uso básico del supervisor
+## Basic supervisor usage
 
-Herramientas expuestas al modelo de Pi:
+Tools exposed to the Pi model:
 
-| Tool                     | Propósito                                                  |
+| Tool                     | Purpose                                                    |
 | ------------------------ | ---------------------------------------------------------- |
-| `worker_spawn`           | crear/encolar worker y devolver `workerId` rápidamente     |
-| `worker_list`            | roster compacto sin transcripts                            |
-| `worker_status`          | estado, capabilities y requests abiertos                   |
-| `worker_result`          | resultado final o estado si sigue activo                   |
-| `worker_activity`        | eventos locales acotados; entra explícitamente al contexto |
-| `worker_steer`           | enviar instrucción adicional a la sesión ACP               |
-| `worker_cancel`          | cancelar turno actual                                      |
-| `worker_respond`         | responder permission/elicitation abierto                   |
-| `worker_trace`           | resumen acotado del trace Langfuse del worker (API v2)     |
-| `langfuse_export_status` | salud del exporter: cola, drops, fallos, checkpoints       |
+| `worker_spawn`           | create or enqueue a worker and return `workerId` quickly  |
+| `worker_list`            | compact roster without transcripts                         |
+| `worker_status`          | state, capabilities, and open requests                     |
+| `worker_result`          | final result, or state if still active                     |
+| `worker_activity`        | bounded local events; enters context only when requested   |
+| `worker_steer`           | send an additional instruction to the ACP session          |
+| `worker_cancel`          | cancel the current turn                                    |
+| `worker_respond`         | answer an open permission or elicitation                   |
+| `worker_trace`           | bounded summary of the worker Langfuse trace (API v2)      |
+| `langfuse_export_status` | exporter health: queue, drops, failures, checkpoints       |
 
-Ejemplo de llamada conceptual a `worker_spawn`:
+Conceptual `worker_spawn` call:
 
 ```json
 {
-  "prompt": "Implementa la función pedida y ejecuta los tests relevantes.",
+  "prompt": "Implement the requested function and run the relevant tests.",
   "title": "implementar parser",
   "repoRoot": ".",
   "workspacePolicy": "git-worktree",
@@ -149,29 +149,29 @@ Ejemplo de llamada conceptual a `worker_spawn`:
 }
 ```
 
-`upstreamProvider` y `upstreamModel` son metadata no secreta para observabilidad/capabilities; no cambian el enrutamiento. El enrutamiento real lo determina el endpoint Gemini-compatible y la configuración externa/proxy.
+`upstreamProvider` and `upstreamModel` are non-secret metadata for observability and capabilities; they do not change routing. Actual routing is determined by the Gemini-compatible endpoint and the external or proxy configuration.
 
-## UI en vivo dentro de Pi
+## Live UI inside Pi
 
-| Comando                  | Qué hace                                  |
+| Command                  | What it does                              |
 | ------------------------ | ----------------------------------------- |
-| `/agy-workers`           | overlay interactivo con el roster en vivo |
-| `/agy-worker <workerId>` | abre el visor de actividad de un worker   |
+| `/agy-workers`           | interactive overlay with the live roster  |
+| `/agy-worker <workerId>` | opens a worker's activity viewer          |
 
-Widget persistente bajo el editor con el resumen del roster. En el visor: composer de steering (`s`), cancelación (`x`), acciones de permiso/pregunta (`p`, `Enter` aprueba, `d` rechaza), scroll con freeze (`j`/`k`, `g`/`G`). Guía completa de teclas y flujo en [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md).
+A persistent widget under the editor shows the roster summary. In the viewer: steering composer (`s`), cancellation (`x`), permission and question actions (`p`, `Enter` approves, `d` declines), scroll with freeze (`j`/`k`, `g`/`G`). Full key and flow guide in [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md).
 
-## Autenticación y endpoints
+## Authentication and endpoints
 
-La arquitectura no inventa un modo especial para proxies. Usa el comportamiento oficial de `agy`:
+The architecture does not invent a special proxy mode. It uses official `agy` behavior:
 
 - Google/Gemini Enterprise login;
 - Gemini API key;
-- endpoint Gemini-compatible mediante `GOOGLE_GEMINI_BASE_URL`;
-- Application Default Credentials si el entorno está configurado.
+- Gemini-compatible endpoint via `GOOGLE_GEMINI_BASE_URL`;
+- Application Default Credentials when the environment is configured.
 
-Para CLIProxyAPI/OpenRouter hay dos caminos (el primero no requiere exports en cada shell):
+For CLIProxyAPI/OpenRouter there are two paths (the first does not require exports in every shell):
 
-**Env file (recomendado)** — la extensión lee archivos dotenv y los aplica como defaults a todos los workers:
+**Env file (recommended)** — the extension reads dotenv files and applies them as defaults for every worker:
 
 ```
 # ~/.pi-agy-fusion/env  (chmod 600, nunca commitear)
@@ -179,60 +179,60 @@ GEMINI_API_KEY=<access-key-local-de-cliproxy>
 GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317
 ```
 
-También `<proyecto>/.pi-agy-fusion/env` como override por proyecto. Variables ya exportadas en shell ganan sobre el archivo; los valores nunca se journalizan.
+Also `<project>/.pi-agy-fusion/env` as a per-project override. Variables already exported in the shell win over the file; values are never journaled.
 
-**Exports de shell (alternativo)**:
+**Shell exports (alternative)**:
 
 ```bash
 export GEMINI_API_KEY="<access-key-local-de-cliproxy>"
 export GOOGLE_GEMINI_BASE_URL="http://127.0.0.1:8317"
 ```
 
-No añadas `/v1beta` al base URL.
+Do not append `/v1beta` to the base URL.
 
-`GEMINI_API_KEY` solo no basta para `agy acp`: Antigravity también necesita `modelProvider: "gemini"` en settings. En vez de editar `~/.gemini`, pasa `settings` al worker; el manager escribe una copia aislada con permisos `0600` y ejecuta `agy acp --gemini-dir <dir>`.
+`GEMINI_API_KEY` alone is not enough for `agy acp`: Antigravity also needs `modelProvider: "gemini"` in settings. Instead of editing `~/.gemini`, pass `settings` to the worker; the manager writes an isolated copy with `0600` permissions and runs `agy acp --gemini-dir <dir>`.
 
-Detalles en [`docs/configuration.md`](docs/configuration.md) y [`docs/antigravity-acp.md`](docs/antigravity-acp.md).
+Details in [`docs/configuration.md`](docs/configuration.md) and [`docs/antigravity-acp.md`](docs/antigravity-acp.md).
 
-## Modelos de workers: ids fijos y aliases
+## Worker models: fixed ids and aliases
 
-`agy acp` acepta únicamente 8 ids fijos vía `session/set_config_option` (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.8/3.7/3.6-flash`, `gemini-3.1-pro`) — están hardcodeados en el binario de Antigravity y no se pueden expandir. Son solo etiquetas: el modelo real que ejecuta cada una lo decide el alias correspondiente en CLIProxyAPI. El supervisor selecciona la etiqueta por worker con el parámetro `model` de `worker_spawn`.
+`agy acp` accepts only 8 fixed ids via `session/set_config_option` (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.8/3.7/3.6-flash`, `gemini-3.1-pro`) — they are hardcoded in the Antigravity binary and cannot be extended. They are labels only: the real model behind each one is decided by the corresponding alias in CLIProxyAPI. The supervisor selects the label per worker with the `model` parameter of `worker_spawn`.
 
-Caveat verificado: en CLIProxyAPI `alias` **reemplaza** el nombre público del entry — un upstream usado tanto por workers (alias) como por clientes directos (nombre real) necesita entries duplicados. Detalles en [`docs/configuration.md`](docs/configuration.md).
+Verified caveat: in CLIProxyAPI, `alias` **replaces** the entry's public name — an upstream used both by workers (alias) and by direct clients (real name) needs duplicate entries. Details in [`docs/configuration.md`](docs/configuration.md).
 
-## Documentación
+## Documentation
 
-| Documento                                                          | Tema                                                       |
+| Document                                                           | Topic                                                      |
 | ------------------------------------------------------------------ | ---------------------------------------------------------- |
-| [`docs/domain-driven-design.md`](docs/domain-driven-design.md)     | bounded contexts, agregados, capas y lenguaje ubicuo       |
-| [`docs/architecture.md`](docs/architecture.md)                     | arquitectura integral y flujo de control/datos             |
-| [`docs/antigravity-acp.md`](docs/antigravity-acp.md)               | ACP, lifecycle, auth, modelos y limitaciones               |
-| [`docs/worker-lifecycle.md`](docs/worker-lifecycle.md)             | estados, steering, cancelación, permisos y preguntas       |
-| [`docs/persistence-recovery.md`](docs/persistence-recovery.md)     | journal JSONL, snapshots, replay y reconciliación          |
-| [`docs/pi-extension.md`](docs/pi-extension.md)                     | tools, notificaciones, aislamiento de contexto y uso en Pi |
-| [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md) | guía práctica diaria: comandos, teclas, flujo, caveats     |
-| [`docs/workspaces.md`](docs/workspaces.md)                         | política de directorios y git worktrees                    |
-| [`docs/configuration.md`](docs/configuration.md)                   | configuración soportada y ejemplos CLIProxy/OpenRouter     |
-| [`docs/security.md`](docs/security.md)                             | secretos, redacción, permisos, workspaces y riesgos        |
-| [`docs/capability-matrix.md`](docs/capability-matrix.md)           | capacidades soportadas/no verificadas con evidencia        |
-| [`docs/validation.md`](docs/validation.md)                         | comandos, estrategia de tests y probes                     |
-| [`docs/troubleshooting.md`](docs/troubleshooting.md)               | diagnóstico de errores comunes                             |
-| [`docs/langfuse-roadmap.md`](docs/langfuse-roadmap.md)             | diseño de la integración Langfuse (implementada vía OTLP)  |
+| [`docs/domain-driven-design.md`](docs/domain-driven-design.md)     | bounded contexts, aggregates, layers, and ubiquitous language |
+| [`docs/architecture.md`](docs/architecture.md)                     | overall architecture and control/data flow                 |
+| [`docs/antigravity-acp.md`](docs/antigravity-acp.md)               | ACP, lifecycle, auth, models, and limitations              |
+| [`docs/worker-lifecycle.md`](docs/worker-lifecycle.md)             | states, steering, cancellation, permissions, and questions |
+| [`docs/persistence-recovery.md`](docs/persistence-recovery.md)     | JSONL journal, snapshots, replay, and reconciliation       |
+| [`docs/pi-extension.md`](docs/pi-extension.md)                     | tools, notifications, context isolation, and use in Pi     |
+| [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md) | daily practical guide: commands, keys, flow, caveats       |
+| [`docs/workspaces.md`](docs/workspaces.md)                         | directory policy and git worktrees                         |
+| [`docs/configuration.md`](docs/configuration.md)                   | supported configuration and CLIProxy/OpenRouter examples   |
+| [`docs/security.md`](docs/security.md)                             | secrets, redaction, permissions, workspaces, and risks     |
+| [`docs/capability-matrix.md`](docs/capability-matrix.md)           | supported and unverified capabilities, with evidence       |
+| [`docs/validation.md`](docs/validation.md)                         | commands, test strategy, and probes                        |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md)               | diagnosis of common errors                                 |
+| [`docs/langfuse-roadmap.md`](docs/langfuse-roadmap.md)             | Langfuse integration design (implemented via OTLP)         |
 
-## Limitaciones actuales
+## Current limitations
 
-Verificado contra harness real (evidencia en [`docs/capability-matrix.md`](docs/capability-matrix.md)):
+Verified against the real harness (evidence in [`docs/capability-matrix.md`](docs/capability-matrix.md)):
 
-- permisos y elicitation fluyen end-to-end con modelo real;
-- steering se acepta mid-turn pero con **semántica de cola** — no interrumpe la generación en curso;
-- concurrencia multiworker same-process y cross-process.
+- permissions and elicitation flow end-to-end with a real model;
+- steering is accepted mid-turn but with **queue semantics** — it does not interrupt generation in progress;
+- multi-worker concurrency, same-process and cross-process.
 
-No verificado o con evidencia negativa:
+Unverified, or with negative evidence:
 
-- **continuidad de contexto tras `session/resume` cross-process** — el resume es aceptado pero el worker no recordó el contenido del turno original en probes; trátalo como sesión fresca hasta nueva evidencia;
-- tool calling complejo, contextos grandes y diferencias por upstream model — depende del modelo rutado por cada alias;
-- la UI overlay compila y tiene tests de contenido, pero conviene ejercitarla en una sesión TUI real antes de depender de ella.
+- **context continuity after cross-process `session/resume`** — resume is accepted, but in probes the worker did not recall the original turn's content; treat it as a fresh session until there is new evidence;
+- complex tool calling, large contexts, and differences by upstream model — depends on the model routed by each alias;
+- the overlay UI compiles and has content tests, but exercise it in a real TUI session before relying on it.
 
-## Estado del repositorio
+## Repository status
 
-Langfuse está implementado como telemetría asíncrona (fase 4) y **nunca** participa en el control operativo: el journal local sigue siendo la fuente de verdad. El export es OTLP/HTTP (`/api/public/otel/v1/traces`) porque Langfuse Cloud retiró la API v3 de ingestion el 2026-11-16; validado end-to-end contra cloud real. Deshabilitado por default — activación en [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md#langfuse-opcional).
+Langfuse is implemented as asynchronous telemetry (phase 4) and **never** participates in operational control: the local journal remains the source of truth. Export is OTLP/HTTP (`/api/public/otel/v1/traces`) because Langfuse Cloud retired the v3 ingestion API on 2026-11-16; validated end-to-end against real cloud. Disabled by default — activation in [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md#langfuse-opcional).

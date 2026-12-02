@@ -1,110 +1,110 @@
-# Seguridad
+# Security
 
-## Superficie de riesgo
+## Risk surface
 
-Un worker Antigravity puede ejecutar tools dentro de su workspace. Por tanto, el sistema debe tratarse como ejecución semiautónoma de código/instrucciones, no como simple generación de texto.
+An Antigravity worker can run tools inside its workspace. Treat the system as semi-autonomous execution of code and instructions, not as plain text generation.
 
-Riesgos principales:
+Primary risks:
 
-- modificación de archivos fuera del workspace si el cwd/permiso es incorrecto;
-- ejecución de comandos peligrosos por shell tools;
-- prompts maliciosos o poisoned repositories;
-- secretos copiados a prompts, tool outputs o journal;
-- respuestas automáticas a permission requests sin revisión;
-- confusión entre supervisor Pi y worker Antigravity.
+- files changed outside the workspace when the cwd or permissions are wrong;
+- dangerous commands run through shell tools;
+- malicious prompts or poisoned repositories;
+- secrets copied into prompts, tool outputs, or the journal;
+- automatic replies to permission requests without review;
+- confusion between the Pi supervisor and the Antigravity worker.
 
-## Secretos
+## Secrets
 
-### No persistir secretos
+### Do not persist secrets
 
-No escribas valores de estos tipos en prompts, settings, journal, tests, fixtures ni docs:
+Do not write values of these types into prompts, settings, the journal, tests, fixtures, or docs:
 
-- `GEMINI_API_KEY` real o CLIProxy access key;
+- a real `GEMINI_API_KEY` or CLIProxy access key;
 - OpenRouter API keys;
 - OAuth tokens;
 - Application Default Credentials;
-- cookies o tokens de sesión.
+- cookies or session tokens.
 
-El código registra únicamente metadata no secreta como `hasGeminiApiKey` y `envKeys`.
+The code records only non-secret metadata such as `hasGeminiApiKey` and `envKeys`.
 
-### Rotación
+### Rotation
 
-Si una clave aparece en transcript, terminal compartido, issue o commit, rota la clave. La redacción posterior no elimina copias ya distribuidas.
+If a key appears in a transcript, a shared terminal, an issue, or a commit, rotate it. Later redaction does not remove copies that have already been distributed.
 
-## Settings aisladas
+## Isolated settings
 
-El archivo de settings por worker usa permisos `0600`. Aun así, no debe contener secretos si puede evitarse. Credenciales deberían residir en el entorno o en el sistema oficial de auth.
+The per-worker settings file uses mode `0600`. Even so, it should not contain secrets if that can be avoided. Credentials should live in the environment or in the official auth system.
 
 ## Workspace isolation
 
-Usa `git-worktree` por defecto. No garantiza sandbox de seguridad fuerte, pero reduce colisiones y cambios accidentales en tu checkout principal.
+Use `git-worktree` by default. It is not a strong security sandbox, but it reduces collisions and accidental changes to your main checkout.
 
-Limitaciones:
+Limitations:
 
-- shell tools pueden salir del cwd si el comando lo hace;
-- git worktree comparte object database del repo;
-- no es container/chroot/seccomp;
-- permisos del harness son parte del control, no una barrera absoluta.
+- shell tools can leave the cwd if the command does so;
+- a git worktree shares the repo’s object database;
+- it is not a container, chroot, or seccomp;
+- harness permissions are part of the control, not an absolute barrier.
 
 ## Permission requests
 
-`worker_respond` es una acción de alto impacto. Antes de aprobar:
+`worker_respond` is a high-impact action. Before you approve:
 
-1. lee `worker_status` para ver el summary/options;
-2. usa `worker_activity` con límite pequeño si necesitas contexto;
-3. aprueba la opción menos privilegiada disponible;
-4. evita `always` salvo confianza explícita.
+1. read `worker_status` to see the summary and options;
+2. use `worker_activity` with a small limit if you need context;
+3. approve the least-privileged option available;
+4. avoid `always` unless trust is explicit.
 
-No implementes auto-approval global hasta que exista una policy engine auditada.
+Do not implement global auto-approval until an audited policy engine exists.
 
 ## Prompt injection
 
-Los workers pueden leer archivos del repo que contengan instrucciones maliciosas. El supervisor debe:
+Workers can read repository files that contain malicious instructions. The supervisor should:
 
-- enmarcar tareas con objetivos concretos;
-- restringir paths/operaciones esperadas;
-- revisar diffs antes de merge;
-- no copiar secretos en prompts;
-- no asumir que output de worker es factual o seguro.
+- frame tasks with concrete objectives;
+- constrain expected paths and operations;
+- review diffs before merge;
+- not copy secrets into prompts;
+- not assume worker output is factual or safe.
 
 ## Journal
 
-`events.jsonl` es local y no se commitea, pero puede contener:
+`events.jsonl` is local and is not committed, but it can contain:
 
 - prompts;
 - paths;
-- summaries de tools;
-- salidas parciales;
-- datos sensibles introducidos por usuarios o repo.
+- tool summaries;
+- partial outputs;
+- sensitive data introduced by users or the repo.
 
-No compartas el journal crudo sin revisión/redacción.
+Do not share the raw journal without review and redaction.
 
-## Redaction en probes
+## Redaction in probes
 
-Los probes están diseñados para redactar valores sensibles. Aun así, no envíes salida completa de probes/tests a servicios externos sin revisarla.
+Probes are designed to redact sensitive values. Even so, do not send the full output of probes or tests to external services without reviewing it.
 
-## Procesos
+## Processes
 
-Cada worker arranca un proceso `agy acp` separado. La muerte del supervisor invalida requests y marca workers desconectados, pero no promete matar procesos que ya escaparon del ownership del cliente.
+Each worker starts a separate `agy acp` process. Supervisor death invalidates requests and marks workers disconnected, but it does not promise to kill processes that have already escaped client ownership.
 
-Shutdown llama `close()` sobre clientes conocidos. No asumas que esto equivale a enforcement de recursos o kill de forks externos.
+Shutdown calls `close()` on known clients. Do not assume this is resource enforcement or a kill of external forks.
 
-## Integración futura Langfuse
+## Future Langfuse integration
 
-Cuando se añada exportación:
+When export is added:
 
-- nunca enviar secretos;
-- redactar prompts/tool outputs según política;
-- muestrear/truncar payloads;
-- enviar async;
-- failure de telemetría no debe alterar workers;
-- documentar retención y residencia de datos.
+- never send secrets;
+- redact prompts and tool outputs according to policy;
+- sample and truncate payloads;
+- send asynchronously;
+- telemetry failure must not affect workers;
+- document data retention and residency.
 
-## Recomendaciones prácticas
+## Practical recommendations
 
-- Ejecuta Pi desde el repo correcto, no desde `$HOME`.
-- Usa worktrees para cualquier worker que modifique código.
-- No pongas `/` ni `$HOME` como `cwd` de un worker.
-- Revisa permisos antes de aprobar.
-- Rota claves expuestas.
-- Mantén `.pi-agy-fusion/` fuera de git.
+- Run Pi from the correct repo, not from `$HOME`.
+- Use worktrees for any worker that modifies code.
+- Do not set `/` or `$HOME` as a worker’s `cwd`.
+- Review permissions before approving.
+- Rotate exposed keys.
+- Keep `.pi-agy-fusion/` out of git.

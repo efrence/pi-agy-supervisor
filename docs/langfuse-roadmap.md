@@ -1,83 +1,83 @@
 # Langfuse integration roadmap
 
-> **Actualización 2026-12-02 (implementado en fase 4):** Langfuse Cloud **eliminó la API v3 de ingestion el 2026-11-16** — el endpoint clásico `POST /api/public/ingestion` responde 410 para todo excepto scores. El exporter implementado usa **OTLP/HTTP JSON** contra `POST {host}/api/public/otel/v1/traces`, validado end-to-end contra Langfuse Cloud v4.92.0 (spans de worker, tools y events visibles en el proyecto real). Las queries usan `GET /api/public/v2/observations?traceId=<hex>` (los endpoints v3 de traces también están retirados). Las secciones de abajo describen el diseño original; donde difieren, manda esta nota y el código en `packages/core/src/infrastructure/langfuse/`.
+> **Update 2026-12-02 (implemented in phase 4):** Langfuse Cloud **retired the v3 ingestion API on 2026-11-16** — the classic endpoint `POST /api/public/ingestion` returns 410 for everything except scores. The implemented exporter uses **OTLP/HTTP JSON** against `POST {host}/api/public/otel/v1/traces`, validated end-to-end against Langfuse Cloud v4.92.0 (worker spans, tools, and events visible in the real project). Queries use `GET /api/public/v2/observations?traceId=<hex>` (the v3 trace endpoints are retired as well). The sections below describe the original design; where they differ, this note and the code in `packages/core/src/infrastructure/langfuse/` take precedence.
 >
-> Decisiones de diseño OTel que reemplazan supuestos v3:
+> OTel design decisions that replace v3 assumptions:
 >
-> - **Los spans OTel no admiten upsert.** Se emiten una sola vez al terminar: tool calls exportan al completar/fallar, el root span del worker exporta al llegar a estado terminal. Operaciones cortas siguen exportando incrementalmente; no dependemos de un span largo para actividad en vivo.
-> - **IDs deterministas en hex:** `traceId = sha256("worker:<workerId>")[0:32]`, spans derivados igual. Replay tras restart reproduce ids idénticos; checkpoints en `langfuse-checkpoints.json` suprimen re-emisión de spans ya confirmados. Duplicados residuales solo si el proceso muere entre el POST exitoso y la escritura del checkpoint (at-least-once documentado).
-> - **El traceId ya no es el workerId literal** — es el hex derivado. El tool `worker_trace` hace la conversión internamente.
-> - El mapping `langfuse.observation.type=event` funciona: los steer/requests aparecen como EVENTs en la vista de Langfuse (verificado en cloud).
+> - **OTel spans do not support upsert.** They are emitted once, on completion: tool calls export when they complete or fail, and the worker root span exports when the worker reaches a terminal state. Short operations continue to export incrementally; we do not depend on a long-lived span for live activity.
+> - **Deterministic hex IDs:** `traceId = sha256("worker:<workerId>")[0:32]`, with spans derived the same way. Replay after restart reproduces identical IDs; checkpoints in `langfuse-checkpoints.json` suppress re-emission of spans already confirmed. Residual duplicates occur only if the process dies between a successful POST and the checkpoint write (documented at-least-once).
+> - **The traceId is no longer the literal workerId** — it is the derived hex. The `worker_trace` tool performs the conversion internally.
+> - The mapping `langfuse.observation.type=event` works: steer/requests appear as EVENTs in the Langfuse view (verified in cloud).
 
-## Estado actual
+## Current state
 
-Langfuse no forma parte de las fases 0–2 implementadas. Esta omisión es deliberada: el control en vivo debe depender del journal local y del runtime ACP, no de un servicio externo de telemetría.
+Langfuse is not part of the implemented phases 0–2. That omission is deliberate: live control must depend on the local journal and the ACP runtime, not on an external telemetry service.
 
-## Rol correcto de Langfuse
+## The right role for Langfuse
 
-Langfuse debe ser:
+Langfuse should be:
 
-- historial consultable;
-- observabilidad/costes/trazas;
-- análisis posterior;
-- correlación por `traceId`/`sessionId`/`workerId`.
+- a queryable history;
+- observability, cost, and traces;
+- after-the-fact analysis;
+- correlation by `traceId`/`sessionId`/`workerId`.
 
-No debe ser:
+It must not be:
 
-- permission decision store;
-- control plane de workers;
-- cola de prompts;
-- mecanismo de restart recovery;
-- fuente de verdad para cancellation/steering.
+- a permission decision store;
+- the worker control plane;
+- a prompt queue;
+- a restart-recovery mechanism;
+- the source of truth for cancellation or steering.
 
-## Arquitectura objetivo
+## Target architecture
 
 ```mermaid
 flowchart LR
-    Store["WorkerStore events"] --> Queue["cola local de exportación"]
+    Store["WorkerStore events"] --> Queue["local export queue"]
     Queue --> Exporter["Langfuse exporter adapter"]
     Exporter --> Langfuse["Langfuse"]
-    Exporter --> Checkpoint["checkpoint/idempotency local"]
+    Exporter --> Checkpoint["local checkpoint/idempotency"]
 ```
 
-Reglas:
+Rules:
 
-- consumo asíncrono;
-- retries con backoff;
-- checkpoints por evento/worker/sequence;
-- redacción/truncation antes de salir;
-- fallo de Langfuse no altera estado del worker;
-- restart reanuda exportación sin duplicar donde sea posible.
+- asynchronous consumption;
+- retries with backoff;
+- checkpoints per event/worker/sequence;
+- redaction and truncation before data leaves the process;
+- a Langfuse failure does not change worker state;
+- restart resumes export without duplicating where possible.
 
-## Mapeo propuesto
+## Proposed mapping
 
-| Concepto local         | Concepto Langfuse                    |
+| Local concept          | Langfuse concept                     |
 | ---------------------- | ------------------------------------ |
-| worker                 | trace o span raíz según modelo final |
-| prompt inicial         | input trace                          |
+| worker                 | trace or root span, depending on the final model |
+| initial prompt         | trace input                          |
 | ACP session            | session id/metadata                  |
-| `session/update`       | observation/event según semántica    |
-| permission/elicitation | evento human-in-the-loop             |
-| steering               | input adicional/evento               |
-| completion             | output/status final                  |
+| `session/update`       | observation/event, depending on semantics |
+| permission/elicitation | human-in-the-loop event              |
+| steering               | additional input/event               |
+| completion             | final output/status                  |
 | error                  | error/status metadata                |
-| upstream metadata      | metadata, nunca secreto              |
+| upstream metadata      | metadata, never a secret             |
 
-La propuesta exacta requiere revisar la API/SDK de Langfuse vigente antes de implementar.
+The exact proposal requires reviewing the current Langfuse API/SDK before implementation.
 
-## Datos que deben redactarse
+## Data that must be redacted
 
-- secretos/API keys;
-- tokens OAuth;
+- secrets and API keys;
+- OAuth tokens;
 - cookies;
-- paths sensibles si la política lo requiere;
-- payloads grandes;
-- datos personales no necesarios para depuración;
-- contenido de archivos salvo opt-in explícito.
+- sensitive paths when policy requires it;
+- large payloads;
+- personal data not needed for debugging;
+- file contents unless explicitly opted in.
 
-## Configuración futura esperada
+## Expected future configuration
 
-Ejemplo conceptual:
+Conceptual example:
 
 ```json
 {
@@ -93,24 +93,24 @@ Ejemplo conceptual:
 }
 ```
 
-Los secretos deben venir del entorno o secret manager, nunca del journal/repo.
+Secrets must come from the environment or a secret manager, never from the journal or the repo.
 
-## Errores que no deben repetirse
+## Mistakes that must not be repeated
 
-- bloquear `worker_spawn` por exportación;
-- perder control porque Langfuse está caído;
-- reconstruir estado operativo leyendo traces;
-- escribir respuestas de permission en telemetría antes de aplicarlas localmente;
-- asumir que Langfuse conserva ordering exacto del journal;
-- guardar prompts completos sin política de retención.
+- blocking `worker_spawn` on export;
+- losing control because Langfuse is down;
+- reconstructing operational state by reading traces;
+- writing permission responses to telemetry before they are applied locally;
+- assuming Langfuse preserves the exact ordering of the journal;
+- storing full prompts without a retention policy.
 
-## Criterios de aceptación futuros
+## Future acceptance criteria
 
-1. exportador deshabilitado por default;
-2. tests prueban que fallos de exportación no afectan workers;
-3. idempotency/checkpoint documentado;
-4. redacción verificada por tests;
-5. reintentos acotados;
-6. métricas básicas de backlog/failed export;
-7. documentación de privacidad/retención;
-8. capacidad de reconstruir una vista histórica sin depender de ella para control.
+1. exporter disabled by default;
+2. tests prove that export failures do not affect workers;
+3. idempotency and checkpointing documented;
+4. redaction verified by tests;
+5. bounded retries;
+6. basic metrics for backlog and failed export;
+7. privacy and retention documentation;
+8. ability to reconstruct a historical view without depending on it for control.

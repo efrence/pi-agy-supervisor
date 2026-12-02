@@ -1,179 +1,179 @@
 # Domain-Driven Design
 
-Este proyecto usa Domain-Driven Design (DDD) de forma pragmática. El objetivo no es crear capas por ceremonia, sino proteger tres invariantes:
+This project applies Domain-Driven Design (DDD) pragmatically. The goal is not ceremonial layering. It is to protect three invariants:
 
-1. el control de workers es una decisión del dominio/aplicación, no del protocolo;
-2. ACP, git, procesos y archivos son detalles de infraestructura reemplazables;
-3. Pi es una interfaz supervisora, no el dueño del estado de workers.
+1. worker control is a domain and application decision, not a protocol decision;
+2. ACP, git, processes, and files are replaceable infrastructure details;
+3. Pi is a supervisor interface, not the owner of worker state.
 
-## Lenguaje ubicuo
+## Ubiquitous language
 
-| Término           | Significado en este proyecto                                                                                        |
+| Term              | Meaning in this project                                                                                             |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Supervisor        | Agente principal ejecutado por Pi. Delega y observa, pero no ejecuta el worker loop.                                |
-| Worker            | Una unidad independiente de trabajo, identificada por `workerId`, normalmente asociada a una sesión ACP.            |
-| ACP session       | Sesión protocolar creada con `session/new` dentro de un proceso `agy acp`.                                          |
-| Runtime           | Proceso/cliente ACP vivo que actualmente controla una sesión. No sobrevive automáticamente a Pi.                    |
-| Pending request   | Permission request o elicitation abierta, identificada por `requestId` y ligada a un `runtimeId`.                   |
-| Steering          | Envío de un prompt adicional a una sesión activa. No promete pausa ni interrupción inmediata.                       |
-| Cancellation      | `session/cancel` del turno actual. No significa borrar la conversación ni el workspace.                             |
-| Journal           | Registro append-only de eventos operativos usado como fuente de verdad local.                                       |
-| Reconciliation    | Proceso posterior a arranque/restart que marca ejecución desconocida como `disconnected` e invalida requests stale. |
-| Workspace         | Directorio donde trabaja el worker: existente o git worktree.                                                       |
-| Capability        | Operación que puede estar soportada, no soportada o no verificada para el runtime real.                             |
-| Upstream metadata | Información no operativa y no secreta sobre provider/modelo final, útil para telemetría.                            |
+| Supervisor        | The primary agent run by Pi. It delegates and observes, but does not run the worker loop.                           |
+| Worker            | An independent unit of work, identified by `workerId`, usually bound to an ACP session.                             |
+| ACP session       | A protocol session created with `session/new` inside an `agy acp` process.                                          |
+| Runtime           | The live ACP process or client that currently controls a session. It does not automatically survive Pi.             |
+| Pending request   | An open permission request or elicitation, identified by `requestId` and bound to a `runtimeId`.                    |
+| Steering          | Sending an additional prompt to an active session. It does not promise a pause or immediate interruption.           |
+| Cancellation      | `session/cancel` of the current turn. It does not delete the conversation or the workspace.                         |
+| Journal           | An append-only record of operational events, used as the local source of truth.                                     |
+| Reconciliation    | The post-startup or post-restart process that marks unknown execution as `disconnected` and invalidates stale requests. |
+| Workspace         | The directory a worker operates in: an existing directory or a git worktree.                                        |
+| Capability        | An operation that may be supported, unsupported, or unverified for the real runtime.                                |
+| Upstream metadata | Non-operational, non-secret information about the final provider and model, useful for telemetry.                   |
 
 ## Bounded contexts
 
 ### Worker Orchestration
 
-Código:
+Code:
 
 ```text
 packages/core/src/domain/worker
 packages/core/src/application
 ```
 
-Responsabilidades:
+Responsibilities:
 
-- definir el agregado `WorkerRecord`;
-- representar lifecycle, capabilities, requests, resultado y workspace como conceptos de negocio;
-- coordinar casos de uso: spawn, steer, cancel, respond, reconcile, list, read activity.
+- define the `WorkerRecord` aggregate;
+- represent lifecycle, capabilities, requests, outcome, and workspace as business concepts;
+- coordinate use cases: spawn, steer, cancel, respond, reconcile, list, and read activity.
 
-No responsabilidades:
+Not responsible for:
 
-- serialización JSON-RPC;
-- spawning de procesos;
-- UI de Pi;
-- exportación a Langfuse.
+- JSON-RPC serialization;
+- process spawning;
+- the Pi UI;
+- Langfuse export.
 
 ### ACP Infrastructure
 
-Código:
+Code:
 
 ```text
 packages/core/src/infrastructure/acp
 ```
 
-Responsabilidades:
+Responsibilities:
 
-- iniciar y cerrar procesos `agy acp`;
-- traducir llamadas del application service a ACP estable v1;
-- recibir notifications y client requests;
-- ofrecer un simulador en proceso para tests deterministas.
+- start and stop `agy acp` processes;
+- translate application-service calls into stable ACP v1;
+- receive notifications and client requests;
+- provide an in-process simulator for deterministic tests.
 
-No responsabilidades:
+Not responsible for:
 
-- decidir si un worker debe cancelarse;
-- decidir políticas de permisos;
-- persistir estado.
+- deciding whether a worker should be cancelled;
+- deciding permission policy;
+- persisting state.
 
 ### Persistence Infrastructure
 
-Código:
+Code:
 
 ```text
 packages/core/src/infrastructure/persistence
 ```
 
-Responsabilidades:
+Responsibilities:
 
 - append-only JSONL;
-- snapshots recuperables;
-- replay ordenado;
-- reducción de eventos a estado actual;
-- validación estructural de eventos.
+- recoverable snapshots;
+- ordered replay;
+- reducing events to current state;
+- structural validation of events.
 
-No responsabilidades:
+Not responsible for:
 
-- saber si un request sigue vivo en el runtime;
-- decidir si un modelo es compatible;
-- exportar telemetría.
+- knowing whether a request is still live in the runtime;
+- deciding whether a model is compatible;
+- exporting telemetry.
 
 ### Workspace Infrastructure
 
-Código:
+Code:
 
 ```text
 packages/core/src/infrastructure/workspace
 ```
 
-Responsabilidades:
+Responsibilities:
 
-- crear git worktrees aislados;
-- validar base refs;
-- fallar ante colisiones en lugar de borrar o reutilizar.
+- create isolated git worktrees;
+- validate base refs;
+- fail on collisions instead of deleting or reusing them.
 
-No responsabilidades:
+Not responsible for:
 
-- limpiar worktrees;
-- hacer commits o pushes;
-- decidir si dos tareas semánticamente colisionan más allá de path/branch.
+- cleaning up worktrees;
+- making commits or pushes;
+- deciding whether two tasks collide semantically beyond path and branch.
 
 ### Supervisor Interface
 
-Código:
+Code:
 
 ```text
 packages/pi-extension/src
 ```
 
-Responsabilidades:
+Responsibilities:
 
-- exponer casos de uso como tools Pi;
-- emitir notificaciones compactas;
-- mantener actividad detallada fuera del contexto salvo consulta explícita;
-- proveer comando `/agy-workers`.
+- expose use cases as Pi tools;
+- emit compact notifications;
+- keep detailed activity out of context unless explicitly requested;
+- provide the `/agy-workers` command.
 
 ### Capability Validation
 
-Código:
+Code:
 
 ```text
 packages/capability-probe/src
 ```
 
-Responsabilidades:
+Responsibilities:
 
-- medir capacidades del mock y del `agy acp` real;
-- producir evidencia redacted;
-- impedir que la arquitectura asuma capacidades no verificadas.
+- measure capabilities of the mock and of real `agy acp`;
+- produce redacted evidence;
+- prevent the architecture from assuming unverified capabilities.
 
-## Agregados
+## Aggregates
 
 ### Worker aggregate
 
-`WorkerRecord` es la raíz del agregado Worker. Contiene o referencia:
+`WorkerRecord` is the root of the Worker aggregate. It contains or references:
 
-- identidad: `workerId`, `taskId`, `parentTaskId`, `piSessionId`, `acpSessionId`;
+- identity: `workerId`, `taskId`, `parentTaskId`, `piSessionId`, `acpSessionId`;
 - assignment: `prompt`, `title`, `workspace`, `launch`;
 - lifecycle: `status`, timestamps, `eventSequence`, `runtimeId`;
-- interacción: `pendingRequests`, `capabilities`;
+- interaction: `pendingRequests`, `capabilities`;
 - outcome: `result`, `error`, `artifacts`;
-- extensibilidad no secreta: `metadata`.
+- non-secret extensibility: `metadata`.
 
-Invariantes:
+Invariants:
 
-- `workerId` nunca se reutiliza;
-- `eventSequence` es monótono por worker;
-- solo requests `open` del runtime actual pueden resolverse;
-- un worker terminal no vuelve a activo por replay;
-- un worker activo sin runtime tras reconciliación queda `disconnected`;
-- launch metadata no incluye valores secretos.
+- `workerId` is never reused;
+- `eventSequence` is monotonic per worker;
+- only `open` requests from the current runtime can be resolved;
+- a terminal worker does not become active again through replay;
+- an active worker with no runtime after reconciliation becomes `disconnected`;
+- launch metadata contains no secret values.
 
 ### Worker Event journal
 
-Los `WorkerEvent` no forman un agregado mutable separado. Son la historia append-only que materializa el agregado. La escritura correcta es:
+`WorkerEvent` records are not a separate mutable aggregate. They are the append-only history that materializes the aggregate. The correct write path is:
 
-1. construir evento con siguiente sequence por worker;
+1. build the event with the next sequence for that worker;
 2. append JSONL;
-3. aplicar reducer en memoria;
-4. publicar a listeners;
-5. snapshot como optimización de recuperación.
+3. apply the in-memory reducer;
+4. publish to listeners;
+5. snapshot as a recovery optimization.
 
-## Repositorio y application service
+## Repository and application service
 
-`WorkerStore` es el repositorio/persistence adapter. No expone SQL ni archivos al dominio; expone operaciones significativas:
+`WorkerStore` is the repository and persistence adapter. It does not expose SQL or files to the domain. It exposes meaningful operations:
 
 - `registerWorker`
 - `setStatus`
@@ -184,68 +184,68 @@ Los `WorkerEvent` no forman un agregado mutable separado. Son la historia append
 - `recordEvent`
 - `markDisconnected`
 
-`WorkerManager` es el application service. Coordina:
+`WorkerManager` is the application service. It coordinates:
 
-- cola/concurrencia;
+- queue and concurrency;
 - workspace allocation;
 - settings isolation;
-- proceso ACP;
-- requests entrantes;
-- comandos del supervisor;
-- reconciliación.
+- the ACP process;
+- incoming requests;
+- supervisor commands;
+- reconciliation.
 
-## Dependencias permitidas
+## Allowed dependencies
 
 ```text
 domain ───────────────┐
                       │
-application ──────────┤ usa interfaces/contratos del dominio
+application ──────────┤ uses domain interfaces and contracts
                       │
-infrastructure ───────┘ implementa detalles técnicos y es coordinada por application
+infrastructure ───────┘ implements technical details and is coordinated by application
 
-pi-extension ── usa la API pública de core
-capability-probe ── usa la API pública de core
+pi-extension ── uses the public core API
+capability-probe ── uses the public core API
 ```
 
-Reglas prácticas:
+Practical rules:
 
-- `domain` no importa `@agentclientprotocol/sdk`;
-- `application` puede conocer operaciones/tipos protocolares de ACP porque controlar sesiones es su caso de uso, pero no debe manejar stdio ni construir transportes;
-- `domain` no importa el SDK ACP; la capa `application` puede usar tipos protocolares como contratos de caso de uso, pero solo `infrastructure/acp` crea conexiones/transportes del SDK;
-- solo `infrastructure/persistence` escribe `events.jsonl`/`snapshot.json`;
-- `pi-extension` nunca lee el journal directamente.
+- `domain` does not import `@agentclientprotocol/sdk`;
+- `application` may know ACP protocol operations and types because controlling sessions is its use case, but it must not handle stdio or construct transports;
+- `domain` does not import the ACP SDK; the `application` layer may use protocol types as use-case contracts, but only `infrastructure/acp` creates SDK connections and transports;
+- only `infrastructure/persistence` writes `events.jsonl` and `snapshot.json`;
+- `pi-extension` never reads the journal directly.
 
-## Política anti-overengineering
+## Anti-overengineering policy
 
-DDD aquí no implica:
+DDD here does not mean:
 
-- interfaces vacías para cada clase;
-- dependency injection frameworks;
-- event sourcing distribuido;
-- sagas ni message bus externo;
-- separar cada value object en un archivo.
+- empty interfaces for every class;
+- dependency-injection frameworks;
+- distributed event sourcing;
+- sagas or an external message bus;
+- a separate file for every value object.
 
-Sí implica:
+It does mean:
 
-- nombres del lenguaje de negocio;
-- ownership claro de invariantes;
-- infra reemplazable/testeable;
-- tests de aplicación sin proceso real;
-- documentación de capacidades no verificadas.
+- names from the business language;
+- clear ownership of invariants;
+- replaceable, testable infrastructure;
+- application tests that do not require a real process;
+- documentation of unverified capabilities.
 
-## Extensiones futuras esperadas
+## Expected future extensions
 
 ### Langfuse Telemetry context
 
-Debe entrar como bounded context separado:
+This should enter as a separate bounded context:
 
 ```text
-packages/core/src/application/telemetry-exporter.ts   # caso de uso/cola, si hace falta
-packages/core/src/infrastructure/langfuse/            # adapter SDK/CLI/API
+packages/core/src/application/telemetry-exporter.ts   # use case/queue, if needed
+packages/core/src/infrastructure/langfuse/            # SDK/CLI/API adapter
 ```
 
-Regla invariante: telemetry failure nunca cambia `WorkerStatus` ni bloquea permission/steering/cancel.
+Invariant: a telemetry failure never changes `WorkerStatus` and never blocks permission, steering, or cancel.
 
 ### Worker UI context
 
-El viewer rico de Pi puede crecer dentro de `pi-extension` o separarse en `packages/worker-ui`, pero seguirá siendo interfaz, no fuente de verdad.
+Pi’s rich viewer may grow inside `pi-extension` or split into `packages/worker-ui`, but it remains an interface, not a source of truth.

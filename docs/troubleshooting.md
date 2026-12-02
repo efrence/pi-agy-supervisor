@@ -1,164 +1,164 @@
 # Troubleshooting
 
-## `Authentication required` en `session/new`
+## `Authentication required` on `session/new`
 
-Síntoma:
+Symptom:
 
 ```text
 ACP error -32000: Authentication required
 ```
 
-Causas frecuentes:
+Common causes:
 
-1. no hay login OAuth válido;
-2. `GEMINI_API_KEY` está ausente o no es visible para el proceso;
-3. `modelProvider: "gemini"` falta en settings.
+1. no valid OAuth login;
+2. `GEMINI_API_KEY` is missing or not visible to the process;
+3. `modelProvider: "gemini"` is missing from settings.
 
-Acciones:
+Actions:
 
-- verifica que la variable existe en el shell que arranca Pi;
-- pasa `settings: { "modelProvider": "gemini" }` a `worker_spawn`;
-- no asumas que la key de OpenRouter es una Gemini API key; para CLIProxy debe ser la access key local del proxy;
-- confirma que `GOOGLE_GEMINI_BASE_URL` apunta al root del endpoint.
+- confirm the variable exists in the shell that starts Pi;
+- pass `settings: { "modelProvider": "gemini" }` to `worker_spawn`;
+- do not assume an OpenRouter key is a Gemini API key; for CLIProxy it must be the proxy's local access key;
+- confirm that `GOOGLE_GEMINI_BASE_URL` points to the endpoint root.
 
-## Endpoint `/v1beta` incorrecto
+## Incorrect `/v1beta` endpoint
 
-Incorrecto:
+Incorrect:
 
 ```bash
 GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317/v1beta
 ```
 
-Correcto:
+Correct:
 
 ```bash
 GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317
 ```
 
-`agy` añade internamente la parte de path.
+`agy` appends the path segment internally.
 
-## `agy` no encontrado
+## `agy` not found
 
-Verifica:
+Check:
 
 ```bash
 agy --version
 which agy
 ```
 
-Si Pi corre desde un entorno GUI/IDE con PATH distinto, arráncalo desde el shell donde `agy` sí existe o pasa `command` absoluto en spawn/configuración cuando esté expuesto.
+If Pi is running from a GUI/IDE environment with a different PATH, start it from the shell where `agy` is available, or pass an absolute `command` in spawn/configuration when that is exposed.
 
-## Modelo rechazado
+## Model rejected
 
-Si `model` falla:
+If `model` fails:
 
-- consulta `worker_status` o journal para ver config options;
-- usa exactamente un value anunciado por `session/new`;
-- no uses `customModelsConfig` como si fuera selector ACP;
-- para CLIProxy, configura alias del upstream al nombre visible.
+- check `worker_status` or the journal for config options;
+- use exactly a value advertised by `session/new`;
+- do not treat `customModelsConfig` as an ACP selector;
+- for CLIProxy, map the upstream alias to the visible name.
 
-## Worker queda `queued`
+## Worker stuck in `queued`
 
-Causas:
+Causes:
 
-- `PI_AGY_MAX_CONCURRENT_WORKERS` agotado;
-- workers anteriores no terminaron;
-- manager aún no procesó cola.
+- `PI_AGY_MAX_CONCURRENT_WORKERS` is exhausted;
+- earlier workers have not finished;
+- the manager has not yet processed the queue.
 
-Acciones:
+Actions:
 
 - `worker_list`;
-- cancela workers innecesarios;
-- revisa procesos `agy` huérfanos;
-- aumenta concurrencia solo si la supervisión/upstream lo permite.
+- cancel workers you no longer need;
+- look for orphaned `agy` processes;
+- raise concurrency only if supervision and the upstream can support it.
 
-## Worker queda `running` sin texto
+## Worker stays `running` with no text
 
-No lo marques automáticamente como fallido. Puede estar ejecutando una tool silenciosa. Usa:
+Do not mark it failed automatically. It may be running a silent tool. Use:
 
 1. `worker_status`;
-2. `worker_activity` con `limit` pequeño;
+2. `worker_activity` with a small `limit`;
 3. inactivity notifications;
-4. procesos locales (`ps`) si sospechas runtime muerto.
+4. local processes (`ps`) if you suspect a dead runtime.
 
-## Request no puede responderse
+## Request cannot be answered
 
-Errores esperados:
+Expected errors:
 
-- ya cerrada;
+- already closed;
 - runtime stale;
 - worker disconnected;
-- option inválida.
+- invalid option.
 
-Después de restart/disconnect no se permite responder requests antiguos. Esto es deliberado: responder podría aplicarse a una ejecución desconocida.
+After a restart or disconnect, answering old requests is not allowed. This is deliberate: a response could apply to an unknown execution.
 
 ## Worktree collision
 
-Si spawn/start falla porque path/branch existe:
+If spawn/start fails because the path or branch already exists:
 
-- inspecciona el worktree existente;
-- decide si es de otra tarea;
-- no lo borres automáticamente;
-- crea un worker nuevo o limpia manualmente después de confirmar.
+- inspect the existing worktree;
+- decide whether it belongs to another task;
+- do not delete it automatically;
+- create a new worker, or clean up manually only after you have confirmed it is safe.
 
-## Journal corrupto
+## Corrupt journal
 
-Síntomas: líneas inválidas contadas al cargar.
+Symptoms: invalid lines counted on load.
 
-Acciones:
+Actions:
 
 ```bash
 uv run python/journal_verify.py .pi-agy-fusion/events.jsonl
 ```
 
-El sistema puede omitir líneas corruptas, pero una corrupción repetida indica writes concurrentes, crash durante append o edición manual. Conserva copia antes de intentar reparar.
+The system can skip corrupt lines, but repeated corruption points to concurrent writes, a crash during append, or a manual edit. Keep a copy before attempting a repair.
 
-## `ENOENT`/`ENOTEMPTY` en tests
+## `ENOENT`/`ENOTEMPTY` in tests
 
-Si es intermitente durante cleanup de temp dirs:
+If this is intermittent during temp-dir cleanup:
 
-- revisar writes tardíos al journal;
-- verificar `shutdown()`;
-- no ocultarlo solo con retries;
-- repetir el test varias veces para confirmar.
+- check for late writes to the journal;
+- verify `shutdown()`;
+- do not hide it with retries alone;
+- rerun the test several times to confirm.
 
-## Extension no ve cambios de core
+## Extension does not see core changes
 
-`pi-extension` consume `@pi-agy-fusion/core` desde `dist`. Después de editar core:
+`pi-extension` consumes `@pi-agy-fusion/core` from `dist`. After editing core:
 
 ```bash
 pnpm build
 ```
 
-y reinicia/recarga Pi.
+then restart or reload Pi.
 
-## Problemas de formato Markdown
+## Markdown formatting issues
 
-`vp check` procesa Markdown. Si falla:
+`vp check` processes Markdown. If it fails:
 
 ```bash
 pnpm exec vp check --fix
 ```
 
-Luego revisa el diff para asegurar que solo cambió formato.
+Then review the diff and confirm that only formatting changed.
 
-## Datos sensibles en terminal/transcript
+## Sensitive data in the terminal or transcript
 
-Si una clave apareció en output o conversación:
+If a key appeared in output or in the conversation:
 
-1. no la copies nuevamente;
-2. rota la clave si el transcript puede salir de tu máquina;
-3. revisa shell history/config/journal;
-4. actualiza cualquier archivo accidental antes de commit.
+1. do not copy it again;
+2. rotate the key if the transcript can leave your machine;
+3. check shell history, config, and the journal;
+4. update any accidental file before committing.
 
-## Cuándo pedir evidencia adicional
+## When to ask for more evidence
 
-Antes de cambiar arquitectura por un fallo, captura:
+Before changing architecture because of a failure, capture:
 
-- versión `agy`;
-- auth methods anunciados;
-- config options de `session/new`;
-- stop reason/error ACP exacto;
-- journal relevante redacted;
-- endpoint base URL sin secretos;
-- upstream metadata esperada.
+- the `agy` version;
+- advertised auth methods;
+- `session/new` config options;
+- the exact ACP stop reason or error;
+- the relevant journal, redacted;
+- the endpoint base URL, with no secrets;
+- the expected upstream metadata.

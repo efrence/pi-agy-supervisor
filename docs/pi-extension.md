@@ -1,106 +1,106 @@
-# Extensión Pi
+# Pi Extension
 
-## Rol
+## Role
 
-`packages/pi-extension` es la interfaz supervisora. No ejecuta trabajo del worker ni mantiene una copia independiente del estado. Crea un `WorkerManager` singleton y expone los casos de uso como tools Pi.
+`packages/pi-extension` is the supervisor interface. It does not run worker work and does not keep an independent copy of state. It creates a singleton `WorkerManager` and exposes the use cases as Pi tools.
 
-Archivo principal:
+Main file:
 
 ```text
 packages/pi-extension/src/index.ts
 ```
 
-## Carga
+## Loading
 
-Desarrollo local:
+Local development:
 
 ```bash
 pi -e ./packages/pi-extension/src/index.ts
 ```
 
-Instalación local gestionada por Pi:
+Pi-managed local install:
 
 ```bash
 pi install ./packages/pi-extension -l
 ```
 
-Ejecuta `pnpm build` antes de cargarla porque `pi-extension` consume la API publicada de `@pi-agy-fusion/core` desde `dist`.
+Run `pnpm build` before loading it. `pi-extension` consumes the published `@pi-agy-fusion/core` API from `dist`.
 
-## Tools expuestas
+## Exposed tools
 
 ### `worker_spawn`
 
-Crea un worker en cola y devuelve rápido.
+Enqueues a worker and returns immediately.
 
-Parámetros principales:
+Main parameters:
 
-| Campo                                | Tipo                        | Descripción                                                                                                       |
+| Field                                | Type                        | Description                                                                                                       |
 | ------------------------------------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `prompt`                             | string, obligatorio         | instrucción inicial del worker                                                                                    |
-| `title`                              | string                      | etiqueta humana                                                                                                   |
-| `taskId`                             | string                      | identidad de negocio; se genera si se omite                                                                       |
-| `parentTaskId`                       | string                      | relación de delegación                                                                                            |
-| `cwd`                                | string                      | cwd inicial; default cwd de Pi. Con `existing` es el workspace final; con `git-worktree` sirve como repo fallback |
-| `repoRoot`                           | string                      | repo explícito para worktree                                                                                      |
+| `prompt`                             | string, required            | initial worker instruction                                                                                        |
+| `title`                              | string                      | human-readable label                                                                                              |
+| `taskId`                             | string                      | business identity; generated if omitted                                                                           |
+| `parentTaskId`                       | string                      | delegation relationship                                                                                           |
+| `cwd`                                | string                      | initial cwd; defaults to Pi's cwd. With `existing` it is the final workspace; with `git-worktree` it is the repo fallback |
+| `repoRoot`                           | string                      | explicit repo for the worktree                                                                                    |
 | `workspacePolicy`                    | `git-worktree` / `existing` | default `git-worktree`                                                                                            |
 | `baseRef`                            | string                      | default `HEAD`                                                                                                    |
-| `model`                              | string                      | selector exacto visible en config options ACP; si se omite se usa el default de `agy`                             |
-| `command`                            | string                      | ejecutable Antigravity; default `agy`                                                                             |
-| `settings`                           | object                      | settings aisladas no secretas                                                                                     |
-| `geminiDir`                          | string                      | Gemini dir existente ya preparado                                                                                 |
-| `geminiBaseUrl`                      | string                      | endpoint Gemini-compatible root para este worker                                                                  |
-| `upstreamProvider` / `upstreamModel` | string                      | metadata no operativa ni secreta                                                                                  |
+| `model`                              | string                      | exact selector visible in ACP config options; if omitted, `agy`'s default is used                                 |
+| `command`                            | string                      | Antigravity executable; default `agy`                                                                             |
+| `settings`                           | object                      | isolated, non-secret settings                                                                                     |
+| `geminiDir`                          | string                      | existing, already prepared Gemini dir                                                                             |
+| `geminiBaseUrl`                      | string                      | Gemini-compatible root endpoint for this worker                                                                   |
+| `upstreamProvider` / `upstreamModel` | string                      | non-operational, non-secret metadata                                                                              |
 
-Resultado inicial: ids, estado y resumen. No espera a que termine la tarea.
+Initial result: ids, state, and a summary. It does not wait for the task to finish.
 
-Las claves de `settings` que parezcan secretas (`apiKey`, `token`, `password`, `credential`, etc.) se rechazan; las credenciales deben entrar por el entorno del proceso. La concurrencia no es un parámetro por worker: configúrala con `PI_AGY_MAX_CONCURRENT_WORKERS` antes de arrancar Pi.
+`settings` keys that look secret (`apiKey`, `token`, `password`, `credential`, and similar) are rejected. Credentials must come from the process environment. Concurrency is not a per-worker parameter: set it with `PI_AGY_MAX_CONCURRENT_WORKERS` before starting Pi.
 
 ### `worker_list`
 
-Devuelve roster compacto:
+Returns a compact roster:
 
 - id;
-- estado;
-- título;
+- state;
+- title;
 - workspace path/branch;
-- sesión ACP si existe;
-- conteo de requests abiertos.
+- ACP session, if one exists;
+- count of open requests.
 
-No incluye transcript ni resultado completo.
+It does not include the transcript or the full result.
 
 ### `worker_status`
 
-Devuelve el estado actual persistido/materializado y metadata relevante. Útil antes de responder requests o leer resultados.
+Returns the current persisted/materialized state and relevant metadata. Use it before answering requests or reading results.
 
 ### `worker_result`
 
-Devuelve el resultado terminal si existe. Si no existe, devuelve estado actual y error/requests relevantes. No bloquea hasta completion.
+Returns the terminal result if one exists. If it does not, it returns the current state and any relevant error or requests. It does not block until completion.
 
 ### `worker_activity`
 
-Devuelve eventos del journal local para un worker.
+Returns local journal events for a worker.
 
-Parámetros:
+Parameters:
 
 - `worker_id`;
-- `limit` default 20, máximo 100;
-- `since_sequence` cursor explícito.
+- `limit` default 20, maximum 100;
+- `since_sequence` explicit cursor.
 
-Advertencia: el retorno de una tool entra al contexto del modelo supervisor. Usa límites pequeños y solicita rangos solo cuando necesites diagnosticar.
+Warning: a tool return enters the supervisor model's context. Use small limits, and request ranges only when you need to diagnose.
 
 ### `worker_steer`
 
-Envía un prompt adicional a una sesión activa. No interrumpe inmediatamente herramientas ni reescribe el prompt original.
+Sends an additional prompt to an active session. It does not immediately interrupt tools, and it does not rewrite the original prompt.
 
 ### `worker_cancel`
 
-Cancela un worker queued o activo. No elimina workspace ni journal.
+Cancels a queued or active worker. It does not delete the workspace or the journal.
 
 ### `worker_respond`
 
-Responde requests abiertas.
+Answers open requests.
 
-Para seleccionar una permission option:
+To select a permission option:
 
 ```json
 {
@@ -110,7 +110,7 @@ Para seleccionar una permission option:
 }
 ```
 
-Para cancelar una permission request:
+To cancel a permission request:
 
 ```json
 {
@@ -120,7 +120,7 @@ Para cancelar una permission request:
 }
 ```
 
-Para aceptar una elicitation con contenido de formulario:
+To accept an elicitation with form content:
 
 ```json
 {
@@ -133,28 +133,28 @@ Para aceptar una elicitation con contenido de formulario:
 }
 ```
 
-También puede usarse `elicitation_action: "decline"` o `"cancel"`.
+`elicitation_action: "decline"` or `"cancel"` may also be used.
 
-El servidor valida runtime actual y option id.
+The server validates the current runtime and the option id.
 
-## Comando `/agy-workers`
+## `/agy-workers` command
 
-Muestra un roster compacto sin inyectar eventos detallados al contexto. Está pensado para inspección humana rápida.
+Shows a compact roster without injecting detailed events into context. It is meant for quick human inspection.
 
-## Notificaciones
+## Notifications
 
-La extensión emite notificaciones mínimas para eventos accionables:
+The extension emits minimal notifications for actionable events:
 
 - completion/failure/cancellation;
 - disconnection;
-- permission/elicitation abierta;
-- sospecha de inactividad.
+- open permission/elicitation;
+- suspected inactivity.
 
-No envía cada chunk de texto ni cada tool update al modelo.
+It does not send every text chunk or every tool update to the model.
 
-## Aislamiento de contexto
+## Context isolation
 
-Diseño deliberado:
+Deliberate design:
 
 ```text
 evento ACP → journal/UI local
@@ -163,33 +163,33 @@ evento ACP → journal/UI local
 supervisor explícito → worker_activity → contexto
 ```
 
-Esto evita que un supervisor de contexto pequeño se ahogue con transcripts y outputs de workers. Si se implementa un resumidor, debe ser una política explícita con prompts/truncation deterministas, no una fuga accidental de stdout completo.
+This keeps a small-context supervisor from drowning in worker transcripts and outputs. If a summarizer is added, it must be an explicit policy with deterministic prompts and truncation — not an accidental leak of full stdout.
 
 ## Inactivity monitor
 
-Cada 30 segundos la extensión revisa actividad y marca sospecha cuando supera 5 minutos sin actividad registrada. No llama `fail` ni `cancel` automáticamente porque:
+Every 30 seconds the extension checks activity and flags a suspicion when more than 5 minutes pass with no recorded activity. It does not call `fail` or `cancel` automatically because:
 
-- algunas herramientas no emiten updates mientras corren;
-- un modelo puede tardar en responder;
-- no queremos falsos positivos operativos.
+- some tools emit no updates while they run;
+- a model may take time to respond;
+- operational false positives are not acceptable.
 
-## Errores de tools
+## Tool errors
 
-Los errores devueltos a Pi son strings/estructuras compactas. No exponen stack traces completos al modelo salvo que sean necesarios para diagnóstico y estén acotados.
+Errors returned to Pi are compact strings or structures. They do not expose full stack traces to the model unless those traces are needed for diagnosis and are bounded.
 
-## Relación con Pi providers
+## Relationship to Pi providers
 
-El supervisor Pi puede usar Anthropic, OpenRouter, Gemini u otro provider soportado por Pi. Eso no determina el runtime de workers. No hay sincronización mágica de API keys entre ambos.
+The Pi supervisor may use Anthropic, OpenRouter, Gemini, or any other provider Pi supports. That choice does not determine the worker runtime. There is no magical API-key sync between the two.
 
-## Decisiones pendientes para una UI rica
+## Open decisions for a rich UI
 
-No implementado todavía:
+Not implemented yet:
 
-- diff viewer por worker;
+- per-worker diff viewer;
 - tool-call tree;
-- interactive permission prompt nativo de Pi;
+- native Pi interactive permission prompt;
 - reattach/resume;
-- paginación visual del journal;
-- filtrado por event type.
+- visual journal pagination;
+- filtering by event type.
 
-Estas piezas pueden construirse sobre el mismo journal y `WorkerManager` sin cambiar el dominio.
+These pieces can be built on the same journal and `WorkerManager` without changing the domain.

@@ -1,22 +1,22 @@
-# Configuración
+# Configuration
 
-## Niveles separados
+## Separate layers
 
-### 1. Supervisor Pi
+### 1. Pi supervisor
 
-Pi usa su propia configuración de provider/modelo. Configurarlo es un requisito separado de los workers.
+Pi uses its own provider and model configuration. Setting that up is a requirement separate from the workers.
 
-### 2. Runtime Antigravity
+### 2. Antigravity runtime
 
-`agy acp` usa el sistema oficial de auth/settings de Antigravity. El supervisor no implementa ni reemplaza esa autenticación.
+`agy acp` uses Antigravity's official auth and settings system. The supervisor neither implements nor replaces that authentication.
 
-### 3. Metadata upstream opcional
+### 3. Optional upstream metadata
 
-`upstreamProvider` y `upstreamModel` documentan qué backend podría estar detrás del endpoint. No cambian ejecución.
+`upstreamProvider` and `upstreamModel` record which backend may sit behind the endpoint. They do not change execution.
 
-## Configuración de `WorkerManager`
+## `WorkerManager` configuration
 
-Defaults actuales:
+Current defaults:
 
 ```json
 {
@@ -27,35 +27,35 @@ Defaults actuales:
 }
 ```
 
-`model: null` significa que no se fuerza un selector: `agy` usa su propio default/configuración. Si pasas `model`, debe coincidir con un value anunciado por `session/new`.
+`model: null` means no selector is forced: `agy` uses its own default and configuration. If you pass `model`, it must match a value advertised by `session/new`.
 
-La extensión permite overrides por worker para `command`, `model`, `geminiDir`, `geminiBaseUrl`, `settings` y workspace. La concurrencia de la extensión se configura antes de arrancar Pi:
+The extension allows per-worker overrides for `command`, `model`, `geminiDir`, `geminiBaseUrl`, `settings`, and workspace. Extension concurrency is set before Pi starts:
 
 ```bash
 PI_AGY_MAX_CONCURRENT_WORKERS=2 pi -e ./packages/pi-extension/src/index.ts
 ```
 
-Si la variable no existe o no es un entero positivo, se usa el default de `WorkerManager` (4).
+If the variable is missing or is not a positive integer, the `WorkerManager` default (4) is used.
 
-## Endpoint Gemini-compatible
+## Gemini-compatible endpoint
 
-Variables relevantes:
+Relevant variables:
 
 ```bash
 GEMINI_API_KEY=<key>
 GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317
 ```
 
-Reglas verificadas:
+Verified rules:
 
-- no añadir `/v1beta`;
-- la key local puede ser una access key de CLIProxy;
-- `GEMINI_API_KEY` requiere además `modelProvider: "gemini"` en settings;
-- no escribas la key en `settings`, journal, prompts ni repo.
+- do not append `/v1beta`;
+- the local key may be a CLIProxy access key;
+- `GEMINI_API_KEY` also requires `modelProvider: "gemini"` in settings;
+- do not write the key into `settings`, the journal, prompts, or the repo.
 
-## Settings por worker
+## Per-worker settings
 
-Ejemplo:
+Example:
 
 ```json
 {
@@ -65,21 +65,21 @@ Ejemplo:
 }
 ```
 
-El manager las escribe en:
+The manager writes them to:
 
 ```text
 .pi-agy-fusion/gemini/<workerId>/antigravity-cli/settings.json
 ```
 
-y ejecuta:
+and runs:
 
 ```text
 agy acp --gemini-dir .pi-agy-fusion/gemini/<workerId>
 ```
 
-El archivo se crea con modo `0600`. El manager rechaza claves que parezcan secretas en cualquier nivel del objeto (`apiKey`, `token`, `password`, `credential`, etc.).
+The file is created with mode `0600`. The manager rejects keys that look like secrets at any level of the object (`apiKey`, `token`, `password`, `credential`, and so on).
 
-Si ya tienes un directorio validado:
+If you already have a validated directory:
 
 ```json
 {
@@ -87,11 +87,11 @@ Si ya tienes un directorio validado:
 }
 ```
 
-## CLIProxy/OpenRouter recomendado
+## Recommended CLIProxy/OpenRouter setup
 
-CLIProxy debe exponer upstream models en su superficie Gemini-compatible. Cuando necesites controlar el upstream exacto, crea aliases desde nombres que Antigravity sí selecciona hacia el modelo upstream.
+CLIProxy must expose upstream models on its Gemini-compatible surface. When you need to pin the exact upstream, create aliases from names Antigravity actually selects to the upstream model.
 
-Ejemplo conceptual, redacted:
+Conceptual example, redacted:
 
 ```yaml
 openai-compatibility:
@@ -104,16 +104,16 @@ openai-compatibility:
         alias: gemini-3.1-pro
 ```
 
-Ajusta los nombres visibles según los values exactos que anuncie tu versión de `agy acp`.
+Adjust the visible names to the exact values your version of `agy acp` advertises.
 
-Luego:
+Then:
 
 ```bash
 export GEMINI_API_KEY=<cliproxy-access-key>
 export GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317
 ```
 
-También puedes pasar `geminiBaseUrl` por worker si no quieres depender del entorno heredado. En `worker_spawn`:
+You can also pass `geminiBaseUrl` per worker if you do not want to rely on the inherited environment. In `worker_spawn`:
 
 ```json
 {
@@ -127,42 +127,42 @@ También puedes pasar `geminiBaseUrl` por worker si no quieres depender del ento
 }
 ```
 
-## Variables reenviadas al proceso
+## Variables forwarded to the process
 
-El proceso hereda el entorno de Pi, pero el launch metadata solo registra nombres/hechos no secretos. No serializa valores.
+The process inherits Pi's environment, but launch metadata records only non-secret names and facts. It does not serialize values.
 
-Relevantes:
+Relevant:
 
 - `GEMINI_API_KEY`;
 - `GOOGLE_GEMINI_BASE_URL`;
-- `PI_AGY_MAX_CONCURRENT_WORKERS` (lo lee la extensión Pi, no `agy`);
-- variables estándar del sistema/proxy;
-- credenciales ADC si el entorno las expone.
+- `PI_AGY_MAX_CONCURRENT_WORKERS` (read by the Pi extension, not by `agy`);
+- standard system and proxy variables;
+- ADC credentials if the environment exposes them.
 
-## Concurrencia
+## Concurrency
 
-`maxConcurrentWorkers` controla runtimes iniciados. En Pi se configura con `PI_AGY_MAX_CONCURRENT_WORKERS`; programáticamente es opción del constructor de `WorkerManager`. Ajusta según:
+`maxConcurrentWorkers` limits started runtimes. In Pi it is set with `PI_AGY_MAX_CONCURRENT_WORKERS`; programmatically it is a `WorkerManager` constructor option. Tune it against:
 
-- límites upstream;
-- CPU/memoria;
-- repos grandes;
-- fiabilidad de cancelación/steering;
-- número de permission prompts pendientes de atención humana.
+- upstream limits;
+- CPU and memory;
+- large repos;
+- cancellation and steering reliability;
+- how many permission prompts still need a human.
 
-Un valor alto puede degradar supervisión humana incluso si técnicamente arranca.
+A high value can degrade human supervision even when the workers technically start.
 
-## Config options dinámicas
+## Dynamic config options
 
-No mantenemos una lista hardcoded como verdad. El harness anuncia config options en `session/new`; el manager usa esa respuesta. Esto evita inconsistencias cuando cambie `agy`.
+We do not keep a hardcoded list as the source of truth. The harness advertises config options in `session/new`; the manager uses that response. This avoids drift when `agy` changes.
 
-### Caveat verificado: `alias` reemplaza, no agrega
+### Verified caveat: `alias` replaces, it does not add
 
-En CLIProxyAPI, un entry con `alias` deja de responder por su `name` real: el alias **reemplaza** el nombre público en el catálogo y en el routing. Si el mismo upstream lo usan tanto workers agy (por el alias) como pi/otros clientes (por el nombre real), hay que **duplicar el entry**:
+In CLIProxyAPI, an entry with `alias` stops responding under its real `name`: the alias **replaces** the public name in both the catalog and routing. If the same upstream is used by agy workers (via the alias) and by pi or other clients (via the real name), **duplicate the entry**:
 
 ```yaml
 - name: "particle-ai/particle-1"
-  alias: "gemini-4-neon" # lo ven los workers agy
-- name: "particle-ai/particle-1" # lo ven pi y demás clientes
+  alias: "gemini-4-neon" # seen by agy workers
+- name: "particle-ai/particle-1" # seen by pi and other clients
 ```
 
-Además: el hot-reload no se dispara editando el archivo real si el proceso se inició con el symlink de homebrew (`/opt/homebrew/etc/cliproxyapi.conf`); aplicar cambios puede requerir `brew services restart cliproxyapi` (verificado 2026-12-02).
+Also: hot-reload does not fire if you edit the real file when the process was started from the Homebrew symlink (`/opt/homebrew/etc/cliproxyapi.conf`); applying changes may require `brew services restart cliproxyapi` (verified 2026-12-02).

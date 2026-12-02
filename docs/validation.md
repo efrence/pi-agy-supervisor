@@ -1,16 +1,16 @@
-# Validación y pruebas
+# Validation and Testing
 
-## Estrategia
+## Strategy
 
-Hay tres niveles de evidencia:
+Evidence comes from three layers:
 
-1. **tests deterministas**: verifican decisiones del worker manager con un simulador ACP en proceso;
-2. **tests de infraestructura local**: verifican journal y git worktrees;
-3. **probes reales**: verifican qué soporta el `agy acp` instalado y el endpoint configurado.
+1. **Deterministic tests**: verify worker-manager decisions against an in-process ACP simulator;
+2. **Local infrastructure tests**: verify the journal and git worktrees;
+3. **Real probes**: verify what the installed `agy acp` and the configured endpoint actually support.
 
-No tratamos el simulador como prueba de comportamiento del harness real. Sirve para probar nuestro control ante eventos ACP.
+The simulator is not treated as proof of real harness behavior. It exists to test our control plane against ACP events.
 
-## Comandos principales
+## Primary commands
 
 ```bash
 pnpm install
@@ -20,56 +20,56 @@ pnpm build
 pnpm ready
 ```
 
-Desglose:
+Breakdown:
 
-| Comando                                                       | Qué valida                        |
-| ------------------------------------------------------------- | --------------------------------- |
-| `pnpm check`                                                  | formato, lint y typecheck Vite+   |
-| `pnpm test`                                                   | Vitest de todos los paquetes      |
-| `pnpm build`                                                  | builds de core, extensión y probe |
-| `pnpm ready`                                                  | check + test + build              |
-| `pnpm probe:mock`                                             | capability probe contra simulador |
-| `uv run python/journal_verify.py tests/fixtures/events.jsonl` | integridad del journal fixture    |
+| Command                                                       | What it validates                    |
+| ------------------------------------------------------------- | ------------------------------------ |
+| `pnpm check`                                                  | format, lint, and Vite+ typecheck    |
+| `pnpm test`                                                   | Vitest across every package          |
+| `pnpm build`                                                  | core, extension, and probe builds    |
+| `pnpm ready`                                                  | check + test + build                 |
+| `pnpm probe:mock`                                             | capability probe against the simulator |
+| `uv run python/journal_verify.py tests/fixtures/events.jsonl` | fixture journal integrity            |
 
-## Cobertura determinista actual
+## Current deterministic coverage
 
 ### Worker manager
 
-Cubre:
+Covers:
 
 - spawn → initialize → session/new → prompt → completion;
-- resultado textual;
-- permission request abierta y resolución;
+- textual result;
+- open permission request and resolution;
 - elicitation/question routing;
-- cancelación mediante `session/cancel`;
-- steering como prompt adicional;
-- reconciliación después de restart;
-- invalidación de stale requests;
-- aplicación de modelo vía `session/set_config_option`;
-- concurrencia/cola con dos workers independientes;
-- settings aisladas por worker;
-- `--gemini-dir` explícito y rechazo de settings secret-looking;
-- git worktree como workspace default;
-- cierre limpio sin writes tardíos.
+- cancellation via `session/cancel`;
+- steering as an additional prompt;
+- reconciliation after restart;
+- invalidation of stale requests;
+- model application via `session/set_config_option`;
+- concurrency/queue with two independent workers;
+- per-worker isolated settings;
+- explicit `--gemini-dir` and rejection of secret-looking settings;
+- git worktree as the default workspace;
+- clean shutdown with no late writes.
 
 ### Worker store
 
-Cubre:
+Covers:
 
 - append/replay;
 - snapshot;
-- ordering monótono;
-- líneas inválidas;
-- forward compatibility de eventos desconocidos;
-- invalidación de requests.
+- monotonic ordering;
+- invalid lines;
+- forward compatibility for unknown events;
+- request invalidation.
 
 ### Git worktree
 
-Cubre:
+Covers:
 
-- creación de worktree;
-- branch/path derivados;
-- rechazo de colisión sin borrar ni reutilizar.
+- worktree creation;
+- derived branch/path;
+- collision rejection without deleting or reusing.
 
 ## Capability probe
 
@@ -79,7 +79,7 @@ Mock:
 pnpm probe:mock
 ```
 
-Real conceptual:
+Conceptual real run:
 
 ```bash
 GEMINI_API_KEY=<key> \
@@ -89,40 +89,40 @@ pnpm --filter @pi-agy-fusion/capability-probe exec tsx src/cli.ts probe \
   --gemini-dir /absolute/path/to/isolated-gemini-dir
 ```
 
-No escribas claves reales en comandos documentados, scripts commiteados ni fixtures. Exporta variables en tu shell o usa un mecanismo local seguro.
+Never put real keys in documented commands, committed scripts, or fixtures. Export variables in your shell, or use a secure local mechanism.
 
-## Interpretación de resultados
+## Interpreting results
 
-Una capacidad debe marcarse:
+A capability must be marked:
 
-- `supported` solo si hay evidencia directa;
-- `unsupported` si el servidor/modelo la rechaza de forma reproducible;
-- `unverified` si no se ha ejercitado;
-- `manager-covered` o equivalente si el simulador valida nuestro comportamiento pero falta harness real.
+- `supported` only with direct evidence;
+- `unsupported` if the server or model rejects it reproducibly;
+- `unverified` if it has not been exercised;
+- `manager-covered` or equivalent if the simulator validates our behavior but the real harness has not been checked.
 
-No convertir tests de manager en claims sobre Antigravity.
+Do not turn manager tests into claims about Antigravity.
 
-## Checks de formato/Markdown
+## Format and Markdown checks
 
-`vp check` también procesa Markdown. Si falla por formato, ejecuta:
+`vp check` also processes Markdown. If it fails on formatting, run:
 
 ```bash
 pnpm exec vp check --fix
 ```
 
-y revisa el diff antes de aceptar cambios masivos.
+and review the diff before accepting large changes.
 
-## Flakiness conocida y prevención
+## Known flakiness and prevention
 
-Hubo una carrera de cleanup causada por workers todavía arrancando mientras el test terminaba. Se resolvió esperando workers en arranque durante `shutdown()` antes de cerrar store/listeners.
+A cleanup race occurred when workers were still starting as the test finished. It was fixed by waiting for in-flight startups inside `shutdown()` before closing the store and listeners.
 
-Si aparece `ENOTEMPTY` en temp dirs:
+If `ENOTEMPTY` appears on temp dirs:
 
-1. no aumentar timeouts a ciegas;
-2. buscar writes tardíos;
-3. asegurar que `shutdown` espera arranques y cierra journal antes de cleanup.
+1. do not raise timeouts blindly;
+2. look for late writes;
+3. ensure `shutdown` waits for startups and closes the journal before cleanup.
 
-## Validación manual mínima antes de commit
+## Minimum manual validation before commit
 
 ```bash
 pnpm ready
@@ -130,46 +130,46 @@ uv run python/journal_verify.py tests/fixtures/events.jsonl
 pnpm probe:mock
 ```
 
-Si cambió integración real, añade probe real contra la versión instalada y actualiza [`capability-matrix.md`](capability-matrix.md).
+If real integration changed, add a real probe against the installed version and update [`capability-matrix.md`](capability-matrix.md).
 
-## Qué falta automatizar
+## What is not yet automated
 
-- probe real multiworker;
-- permisos reales con tool controlada;
-- elicitation real;
-- steering real de turno largo;
-- resume/load después de cerrar proceso;
-- comparación por upstream model;
-- exportador Langfuse cuando exista.
+- real multi-worker probe;
+- real permissions with a controlled tool;
+- real elicitation;
+- real steering of a long turn;
+- resume/load after process exit;
+- comparison by upstream model;
+- Langfuse exporter, once it exists.
 
-## Validación fases 3–4 (2026-12-02)
+## Phase 3–4 validation (2026-12-02)
 
-### Harness real con modelo económico
+### Real harness with a low-cost model
 
-Suite de scenario probes ejecutada contra `agy acp` real usando el alias `gemini-4-neon` → `baidu/ernie-5.5-flash-preview:free` en CLIProxyAPI (OpenRouter, costo $0). Resultados y evidencia en `docs/capability-matrix.md` — en resumen: permisos y elicitation verificados end-to-end, steering con semántica de cola documentada, resume cross-process aceptado pero sin continuidad de contexto confiable, concurrencia same-process y two-process verificada.
+A scenario-probe suite was run against real `agy acp` using the alias `gemini-4-neon` → `baidu/ernie-5.5-flash-preview:free` on CLIProxyAPI (OpenRouter, $0 cost). Results and evidence are in `docs/capability-matrix.md`. In short: permissions and elicitation verified end to end, steering with documented queue semantics, cross-process resume accepted but without reliable context continuity, and same-process and two-process concurrency verified.
 
-### Langfuse cloud end-to-end
+### Langfuse Cloud end to end
 
-Validación real contra Langfuse Cloud v4.92.0 con las keys del usuario (nunca escritas al journal ni al repo):
+Real validation against Langfuse Cloud v4.92.0 using the user's keys (never written to the journal or the repo):
 
-1. Se registró un worker sintético en un store temporal y se journalizó un lifecycle completo (register → start → tool_call → tool_call_update → steer → completed).
-2. El exporter OTLP envió 3 spans; stats `sent=3, failed=0, queued=0`.
-3. `GET /api/public/v2/observations?traceId=<sha256-hex>` devolvió exactamente las 3 observaciones: root SPAN `pi-agy-fusion validation worker`, tool SPAN `write_file validation` y EVENT `steer`, con jerarquía parent/child correcta.
+1. A synthetic worker was registered in a temporary store and a full lifecycle was journaled (register → start → tool_call → tool_call_update → steer → completed).
+2. The OTLP exporter sent 3 spans; stats `sent=3, failed=0, queued=0`.
+3. `GET /api/public/v2/observations?traceId=<sha256-hex>` returned exactly those 3 observations: root SPAN `pi-agy-fusion validation worker`, tool SPAN `write_file validation`, and EVENT `steer`, with the correct parent/child hierarchy.
 
-Hallazgo crítico de plataforma: la API v3 de ingestion y los endpoints v3 de traces fueron retirados de Langfuse Cloud el 2026-11-16. El diseño OTLP y la query v2 documentados en `docs/langfuse-roadmap.md` son el único camino soportado.
+Critical platform finding: the v3 ingestion API and v3 trace endpoints were removed from Langfuse Cloud on 2026-11-16. The OTLP design and v2 query documented in `docs/langfuse-roadmap.md` are the only supported path.
 
-### Tests deterministas del exporter
+### Deterministic exporter tests
 
-`packages/core/src/infrastructure/langfuse/exporter.test.ts` (10 tests): mapping de lifecycle completo a spans OTLP, no-emisión de spans en progreso, cierre de tools colgados al terminar el worker, exclusión de message chunks, retry con backoff sin avanzar checkpoints, cola acotada con drop-oldest, replay post-restart con supresión por checkpoint (atrapó un bug real de parseo de checkpoints en desarrollo), aislamiento total de fallos de red, redacción de payloads con truncado y claves sensibles.
+`packages/core/src/infrastructure/langfuse/exporter.test.ts` (10 tests): full lifecycle mapping to OTLP spans, no emission of in-progress spans, closing hung tools when the worker ends, exclusion of message chunks, retry with backoff without advancing checkpoints, bounded queue with drop-oldest, post-restart replay with checkpoint suppression (caught a real checkpoint-parsing bug during development), total isolation of network failures, and payload redaction with truncation and sensitive keys.
 
-### Resiliencia (fase 5)
+### Resilience (phase 5)
 
-Cobertura existente verificada en la suite:
+Existing coverage verified in the suite:
 
-- restart/reconciliation: workers vivos cuyo runtime murió se marcan `disconnected`; stale pending requests se invalidan por `runtimeId` (worker-manager.test.ts);
-- export outage: red caída no afecta control flow, backoff exponencial, recovery posterior sin pérdida dentro de la cola acotada (exporter tests);
-- crash mid-flush: duplicados residuales posibles solo entre POST exitoso y checkpoint write — ventana de microsegundos, documentada como at-least-once;
-- workspaces concurrentes: tests de git worktree y rejection de colisiones;
-- journal integrity: `uv run python/journal_verify.py` sobre events.jsonl.
+- restart/reconciliation: live workers whose runtime died are marked `disconnected`; stale pending requests are invalidated by `runtimeId` (worker-manager.test.ts);
+- export outage: a down network does not affect control flow; exponential backoff; later recovery without loss inside the bounded queue (exporter tests);
+- crash mid-flush: residual duplicates are possible only between a successful POST and the checkpoint write — a microsecond window, documented as at-least-once;
+- concurrent workspaces: git worktree tests and collision rejection;
+- journal integrity: `uv run python/journal_verify.py` on events.jsonl.
 
-Ejercicio pendiente honesto: kill -9 de un proceso agy real mid-turn con export activo, verificando que reconcile marca disconnected y el root span exporta con status ERROR. Los mecanismos individuales están probados; el ejercicio integrado queda como validación manual recomendada antes de uso intensivo.
+Honest remaining exercise: `kill -9` a real agy process mid-turn with export active, and verify that reconcile marks it disconnected and the root span exports with status ERROR. The individual mechanisms are tested; the integrated exercise remains recommended manual validation before heavy use.

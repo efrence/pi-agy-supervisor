@@ -1,101 +1,101 @@
 # Workspaces
 
-## Políticas
+## Policies
 
-`worker_spawn` soporta dos políticas:
+`worker_spawn` supports two policies:
 
-| Política       | Uso                                          |
-| -------------- | -------------------------------------------- |
-| `git-worktree` | default; aislar cambios en un worktree nuevo |
-| `existing`     | usar un cwd ya existente y explícito         |
+| Policy         | Use                                              |
+| -------------- | ------------------------------------------------ |
+| `git-worktree` | default; isolate changes in a new worktree       |
+| `existing`     | use an existing, explicit cwd                    |
 
 ## Git worktree
 
-Para cada worker se crea un path y branch determinista:
+Each worker gets a deterministic path and branch:
 
 ```text
 ~/.pi-agy-fusion/worktrees/<sha256(repoRoot)[:16]>/<workerId>
 pi-agy/<workerId>
 ```
 
-Detalles:
+Details:
 
-- base ref default `HEAD`;
+- base ref defaults to `HEAD`;
 - `git worktree add -b <branch> <path> <baseRef>`;
-- el branch prefix default es `pi-agy`;
-- caracteres peligrosos en `workerId` se normalizan para path/branch;
-- el root puede cambiarse programáticamente con `GitWorktreeManager({ worktreeRoot })` en tests/integraciones.
+- the default branch prefix is `pi-agy`;
+- unsafe characters in `workerId` are normalized for the path and branch;
+- the root can be overridden programmatically with `GitWorktreeManager({ worktreeRoot })` in tests and integrations.
 
-## Colisiones
+## Collisions
 
-Si el path o branch ya existe, la creación falla. El sistema no:
+If the path or branch already exists, creation fails. The system does not:
 
-- borra el worktree;
-- reutiliza un workspace de otra tarea;
-- hace checkout encima de cambios existentes;
-- renombra silenciosamente a algo ambiguo.
+- delete the worktree;
+- reuse another task's workspace;
+- check out on top of existing changes;
+- silently rename to something ambiguous.
 
-La colisión debe resolverla el operador o el supervisor generando otro worker.
+The operator or supervisor must resolve the collision by generating another worker.
 
 ## Existing workspace
 
-La política `existing` usa `cwd`; si se omite, es el cwd de Pi. Es útil cuando:
+The `existing` policy uses `cwd`; if omitted, it is Pi's cwd. It is useful when:
 
-- el repositorio no es git;
-- ya existe un sandbox/control externo;
-- se quiere probar un fixture;
-- el operador acepta el riesgo de modificación directa.
+- the repository is not git;
+- an external sandbox or control already exists;
+- you want to exercise a fixture;
+- the operator accepts the risk of direct modification.
 
-El manager convierte paths a absolutos antes de `session/new`.
+The manager resolves paths to absolute form before `session/new`.
 
-## Qué no se limpia automáticamente
+## What is never cleaned up automatically
 
-Nunca se elimina automáticamente:
+The following are never deleted automatically:
 
 - worktree;
 - branch;
-- archivos de trabajo;
+- working files;
 - journal;
-- `geminiDir` aislado.
+- isolated `geminiDir`.
 
-Esto puede acumular artifacts. Es intencional: la limpieza es una operación destructiva y debe requerir confirmación explícita/política separada.
+This can accumulate artifacts. That is intentional: cleanup is a destructive operation and must require explicit confirmation or a separate policy.
 
-## Relación con cwd ACP
+## Relationship to the ACP cwd
 
-El `cwd` enviado a `session/new` es el workspace del worker. Las tools de Antigravity operan desde ahí. Por tanto, la seguridad práctica depende de:
+The `cwd` sent to `session/new` is the worker's workspace. Antigravity tools operate from there. Practical safety therefore depends on:
 
-- usar worktrees para repos reales;
-- revisar permission requests;
-- no apuntar `cwd` a directorios sensibles;
-- no lanzar workers con prompts que les pidan modificar fuera del workspace.
+- using worktrees for real repositories;
+- reviewing permission requests;
+- not pointing `cwd` at sensitive directories;
+- not launching workers with prompts that ask them to modify anything outside the workspace.
 
-## Settings aisladas
+## Isolated settings
 
-Las settings de Antigravity no pertenecen al workspace de código. Se colocan bajo:
+Antigravity settings do not belong in the code workspace. They are placed under:
 
 ```text
 .pi-agy-fusion/gemini/<workerId>/
 ```
 
-Ese directorio no es el cwd del worker; solo se pasa como `--gemini-dir`.
+That directory is not the worker's cwd; it is passed only as `--gemini-dir`.
 
-## Casos límite
+## Edge cases
 
-| Caso                               | Comportamiento                           |
-| ---------------------------------- | ---------------------------------------- |
-| repo sin commits/base ref inválido | spawn/start falla antes de crear runtime |
-| path ya existe                     | falla sin borrar                         |
-| branch ya existe                   | falla sin reutilizar                     |
-| cwd relativo                       | se resuelve a absoluto                   |
-| worker cancelado antes de arrancar | puede no haber creado worktree           |
-| runtime desconectado               | worktree se conserva para inspección     |
+| Case                                 | Behavior                                 |
+| ------------------------------------ | ---------------------------------------- |
+| repo with no commits / invalid base ref | spawn/start fails before creating a runtime |
+| path already exists                  | fails without deleting                   |
+| branch already exists                | fails without reusing                    |
+| relative cwd                         | resolved to an absolute path             |
+| worker cancelled before startup      | may not have created a worktree          |
+| runtime disconnected                 | worktree is kept for inspection          |
 
-## Recomendación operativa
+## Operational recommendation
 
-Para tareas reales de implementación, usa `git-worktree`. Después de revisar el resultado, decide manualmente:
+For real implementation work, use `git-worktree`. After reviewing the result, decide manually whether to:
 
-- merge/cherry-pick;
-- preservar branch;
-- eliminar worktree con comandos git explícitos.
+- merge or cherry-pick;
+- keep the branch;
+- remove the worktree with explicit git commands.
 
-La automatización de limpieza puede añadirse luego, pero debe ser una operación separada con políticas de retención y confirmación.
+Cleanup automation can be added later, but it must be a separate operation with retention policies and confirmation.

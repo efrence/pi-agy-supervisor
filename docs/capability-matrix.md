@@ -1,79 +1,79 @@
-# Matriz de capacidades y estado de validación
+# Capability matrix and validation status
 
-Fecha: 2026-12-02  
-Alcance: fases 0–4 de `pi-agy-langfuse-implementation-plan.md`.
+Date: 2026-12-02  
+Scope: phases 0–4 of `pi-agy-langfuse-implementation-plan.md`.
 
-Esta matriz distingue evidencia real del comportamiento implementado y probado con simulador. No conviertas una fila `unverified` en una promesa arquitectónica.
+This matrix separates live evidence from behavior that is implemented and proven only against the simulator. Do not turn an `unverified` row into an architectural promise.
 
-## Versiones usadas en validación
+## Versions used in validation
 
-| Componente                 | Versión                         |
-| -------------------------- | ------------------------------- |
-| Node.js                    | 22.23.5 (`>=22.19.0` requerido) |
-| Pi                         | 1.7.0                           |
-| Antigravity CLI            | 1.5.22                          |
-| `@agentclientprotocol/sdk` | 2.12.0                          |
-| Vite+ / Vite               | 1.8.0 / 8.3.8                   |
-| CLIProxyAPI                | 8.0.45                          |
-| pnpm                       | workspace 10.x                  |
+| Component                  | Version                          |
+| -------------------------- | -------------------------------- |
+| Node.js                    | 22.23.5 (`>=22.19.0` required)   |
+| Pi                         | 1.7.0                            |
+| Antigravity CLI            | 1.5.22                           |
+| `@agentclientprotocol/sdk` | 2.12.0                           |
+| Vite+ / Vite               | 1.8.0 / 8.3.8                    |
+| CLIProxyAPI                | 8.0.45                           |
+| pnpm                       | workspace 10.x                   |
 
-## Resultados reales con `agy acp`
+## Live results with `agy acp`
 
-El probe real se ejecutó contra el servidor oficial `agy acp` usando:
+The live probe ran against the official `agy acp` server using:
 
-- `modelProvider: "gemini"` materializado en un Gemini dir temporal aislado;
-- `agy acp --gemini-dir <dir-aislado>`, sin mutar el HOME real;
-- `GEMINI_API_KEY` con la access key local de CLIProxy solo en memoria;
-- `GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317`, sin sufijo `/v1beta`.
+- `modelProvider: "gemini"` materialized in an isolated temporary Gemini dir;
+- `agy acp --gemini-dir <isolated-dir>`, without mutating the real HOME;
+- `GEMINI_API_KEY` holding the local CLIProxy access key in memory only;
+- `GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317`, with no `/v1beta` suffix.
 
-No se escribieron valores de credenciales al journal, repositorio ni reporte del probe.
+Credential values were not written to the journal, the repository, or the probe report.
 
-| Capacidad                                 | Estado                                           | Evidencia / caveat                                                                                                                                                                                                                      |
-| ----------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ACP initialize                            | soportado                                        | `protocolVersion=1`; agente `Antigravity ACP Server` 1.5.22                                                                                                                                                                             |
-| `session/new`                             | soportado                                        | sesión creada; 3 config options anunciadas (`model`, `thought_level`, `mode`)                                                                                                                                                           |
-| prompt textual                            | soportado                                        | terminó con `stopReason=end_turn`                                                                                                                                                                                                       |
-| streaming session updates                 | soportado                                        | 3 update notifications en probe simple                                                                                                                                                                                                  |
-| `session/cancel`                          | soportado                                        | cancelación aceptada y prompt terminó con `stopReason=cancelled`                                                                                                                                                                        |
-| `session/list`                            | soportado                                        | 2 sesiones devueltas dentro del proceso probe                                                                                                                                                                                           |
-| config option de modelo                   | shape soportado                                  | values incluyeron `gemini-3.1-pro`, Gemini 4 y flashes Gemini 3.x                                                                                                                                                                       |
-| permission requests                       | soportado                                        | scenario probe real: `write_file` disparó permission request con options; al aprobar, el worker continuó y escribió el archivo (ernie free vía alias, costo $0)                                                                         |
-| elicitation/questions                     | soportado                                        | scenario probe real: request de elicitation con form schema (`oneOf` de opciones) recibido y respondido; el worker continuó con la elección                                                                                             |
-| steering mid-turn                         | soportado con semántica de cola, no interrupción | evidencia real: el segundo `session/prompt` se acepta mid-turn, pero el primer prompt corrió hasta el final (contó hasta 1000) antes de procesar el steer. NO interrumpe la generación en curso                                         |
-| `session/resume` / `session/load`         | aceptado, continuidad de contexto NO verificada  | cross-process resume aceptado y `session/list` incluye la sesión; pero el follow-up no recordó el codeword del turno original (`codewordRecalled=false`). Trátalo como sesión fresca con historial parcial o nulo hasta nueva evidencia |
-| dos workers independientes                | soportado en harness real                        | concurrencia same-process y two-process verificada con scenario probes reales                                                                                                                                                           |
-| tool calling complejo / contextos grandes | no verificado                                    | depende del upstream model; ernie-5.5-flash-preview ejecutó `write_file` correctamente en probes                                                                                                                                        |
+| Capability                                | Status                                              | Evidence / caveat                                                                                                                                                                                                                            |
+| ----------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ACP initialize                            | supported                                           | `protocolVersion=1`; agent `Antigravity ACP Server` 1.5.22                                                                                                                                                                                   |
+| `session/new`                             | supported                                           | session created; 3 config options advertised (`model`, `thought_level`, `mode`)                                                                                                                                                              |
+| text prompt                               | supported                                           | finished with `stopReason=end_turn`                                                                                                                                                                                                          |
+| streaming session updates                 | supported                                           | 3 update notifications in the simple probe                                                                                                                                                                                                   |
+| `session/cancel`                          | supported                                           | cancellation accepted and the prompt finished with `stopReason=cancelled`                                                                                                                                                                   |
+| `session/list`                            | supported                                           | 2 sessions returned within the probe process                                                                                                                                                                                                 |
+| model config option                       | shape supported                                     | values included `gemini-3.1-pro`, Gemini 4, and Gemini 3.x flashes                                                                                                                                                                           |
+| permission requests                       | supported                                           | live scenario probe: `write_file` raised a permission request with options; after approval, the worker continued and wrote the file (free Ernie via alias, cost $0)                                                                          |
+| elicitation/questions                     | supported                                           | live scenario probe: an elicitation request with a form schema (`oneOf` of options) was received and answered; the worker continued with the chosen option                                                                                   |
+| mid-turn steering                         | supported with queue semantics, not interruption    | live evidence: the second `session/prompt` is accepted mid-turn, but the first prompt ran to completion (counted to 1000) before the steer was processed. It does NOT interrupt in-flight generation                                          |
+| `session/resume` / `session/load`         | accepted; context continuity NOT verified           | cross-process resume accepted and `session/list` includes the session; the follow-up did not recall the original turn's codeword (`codewordRecalled=false`). Treat it as a fresh session with partial or empty history until new evidence |
+| two independent workers                   | supported on the real harness                       | same-process and two-process concurrency verified with live scenario probes                                                                                                                                                                  |
+| complex tool calling / large contexts     | unverified                                          | depends on the upstream model; ernie-5.5-flash-preview executed `write_file` correctly in probes                                                                                                                                             |
 
-## Scenario suite real (2026-12-02, fase 3)
+## Live scenario suite (2026-12-02, phase 3)
 
-Suite ejecutada con `pnpm --filter @pi-agy-fusion/capability-probe` comando `scenarios`, usando el alias `gemini-4-neon` → `baidu/ernie-5.5-flash-preview:free` (OpenRouter, costo $0, contexto 1M, tools soportados). Reporte en `/tmp/pi-agy-scenario-report-*.json`.
+Suite run with `pnpm --filter @pi-agy-fusion/capability-probe` command `scenarios`, using the alias `gemini-4-neon` → `baidu/ernie-5.5-flash-preview:free` (OpenRouter, cost $0, 1M context, tools supported). Report at `/tmp/pi-agy-scenario-report-*.json`.
 
-Hallazgos que cambian decisiones de diseño:
+Findings that change design decisions:
 
-1. **Steering es cola, no interrupción.** El harness acepta el prompt mid-turn sin error, pero no interrumpe la generación actual. La UI y las notificaciones no deben prometer "redirect in-flight"; el lenguaje correcto es "queue guidance for the next decision point".
-2. **Resume cross-process no restaura memoria de forma confiable** con este upstream. El supervisor no debe asumir continuidad de contexto tras restart del proceso agy; el journal local de pi-agy-fusion sigue siendo la fuente de verdad para reconstruir estado.
-3. **Permisos y elicitation fluyen end-to-end** con modelo real económico: la UI de acciones (fase 3) es viable tal como se diseñó.
+1. **Steering is a queue, not an interruption.** The harness accepts the mid-turn prompt without error, but it does not interrupt the current generation. The UI and notifications must not promise "redirect in-flight"; the correct language is "queue guidance for the next decision point".
+2. **Cross-process resume does not reliably restore memory** with this upstream. The supervisor must not assume context continuity after an agy process restart; the local pi-agy-fusion journal remains the source of truth for reconstructing state.
+3. **Permissions and elicitation flow end to end** with a real, low-cost model: the action UI (phase 3) is viable as designed.
 
-## Observaciones CLIProxy/OpenRouter
+## CLIProxy/OpenRouter observations
 
-CLIProxyAPI expone una superficie Gemini-compatible `/v1beta` y puede traducir modelos respaldados por OpenRouter. Un prompt ACP simple real terminó correctamente mediante la instancia normal del usuario incluso sin cambios permanentes de alias.
+CLIProxyAPI exposes a Gemini-compatible `/v1beta` surface and can translate models backed by OpenRouter. A simple live ACP prompt completed successfully through the user's normal instance even without permanent alias changes.
 
-Eso no debe generalizarse demasiado: una prueba pequeña separada de escritura de archivo no emitió tool call en una corrida, y el comportamiento de tools depende del upstream model.
+That result should not be over-generalized: a separate small file-write test did not emit a tool call in one run, and tool behavior depends on the upstream model.
 
-Un spike aislado anterior con CLIProxy temporal en `:8318` validó el camino más fuerte:
+An earlier isolated spike with a temporary CLIProxy on `:8318` validated the stronger path:
 
-- `x-ai/grok-4.7` respaldado por OpenRouter se expuso mediante aliases Gemini-compatible;
-- `agy acp` completó `initialize`, `session/new`, `session/prompt`, streaming tool-call updates y creó `hello-acp.txt` con contenido exacto `ok`;
-- entries actuales de `customModelsConfig` no fueron aceptados mediante `session/set_config_option`;
-- los aliases siguen siendo el workaround práctico cuando hay que forzar un upstream exacto.
+- `x-ai/grok-4.7` backed by OpenRouter was exposed through Gemini-compatible aliases;
+- `agy acp` completed `initialize`, `session/new`, `session/prompt`, streaming tool-call updates, and created `hello-acp.txt` with the exact content `ok`;
+- current `customModelsConfig` entries were not accepted through `session/set_config_option`;
+- aliases remain the practical workaround when an exact upstream must be forced.
 
-Por tanto, aliases deben tratarse como configuración robusta cuando se requiera routing upstream exacto o tool use fuerte. El worker manager no los exige arquitectónicamente.
+Aliases should therefore be treated as the robust configuration when exact upstream routing or strong tool use is required. The worker manager does not require them architecturally.
 
-## Settings aisladas de Antigravity
+## Isolated Antigravity settings
 
-`GEMINI_API_KEY` solo no fue suficiente: `session/new` devolvió `Authentication required` hasta que `modelProvider: "gemini"` estuvo presente en settings de Antigravity.
+`GEMINI_API_KEY` alone was not enough: `session/new` returned `Authentication required` until `modelProvider: "gemini"` was present in Antigravity settings.
 
-ACP no expone el flag root `--settings`, pero `agy acp --gemini-dir` sí funciona. Por eso el worker manager soporta aislamiento por worker:
+ACP does not expose the root `--settings` flag, but `agy acp --gemini-dir` does work. The worker manager therefore supports per-worker isolation:
 
 ```json
 {
@@ -83,33 +83,33 @@ ACP no expone el flag root `--settings`, pero `agy acp --gemini-dir` sí funcion
 }
 ```
 
-Materializa únicamente esas settings no secretas en:
+It materializes only those non-secret settings at:
 
 ```text
 .pi-agy-fusion/gemini/<workerId>/antigravity-cli/settings.json
 ```
 
-con modo `0600`, pasa `--gemini-dir` y nunca muta `~/.gemini`. Los valores de credenciales siguen siendo variables de entorno y no se journalizan.
+with mode `0600`, passes `--gemini-dir`, and never mutates `~/.gemini`. Credential values remain environment variables and are not journaled.
 
-## Validación determinista local
+## Deterministic local validation
 
-Cubierto por Vitest usando el simulador ACP en proceso:
+Covered by Vitest using the in-process ACP simulator:
 
-- ordering, persistencia y replay del journal;
-- worker completion y captura de resultado;
-- permission request pendiente y resolución;
-- cancelación mediante `session/cancel`;
-- steering como `session/prompt` adicional;
-- restart/reconciliation invalidando stale requests y marcando ejecución desconocida como disconnected;
-- aplicación de modelo de sesión;
-- concurrencia de dos workers identificados independientemente;
-- materialización aislada de Gemini settings por worker;
-- `--gemini-dir` explícito;
-- rechazo de settings secret-looking;
-- git worktree como workspace default;
-- creación de git worktree y rechazo de colisiones.
+- journal ordering, persistence, and replay;
+- worker completion and result capture;
+- pending permission request and resolution;
+- cancellation via `session/cancel`;
+- steering as an additional `session/prompt`;
+- restart/reconciliation invalidating stale requests and marking unknown execution as disconnected;
+- session model application;
+- concurrency of two independently identified workers;
+- isolated Gemini settings materialization per worker;
+- explicit `--gemini-dir`;
+- rejection of secret-looking settings;
+- git worktree as the default workspace;
+- git worktree creation and collision rejection.
 
-Comandos actuales:
+Current commands:
 
 ```bash
 pnpm check
@@ -119,4 +119,4 @@ pnpm probe:mock
 uv run python/journal_verify.py tests/fixtures/events.jsonl
 ```
 
-Todos pasan en la validación local final descrita en [`validation.md`](validation.md).
+All of them pass in the final local validation described in [`validation.md`](validation.md).

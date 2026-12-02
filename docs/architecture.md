@@ -1,39 +1,39 @@
-# Arquitectura
+# Architecture
 
-## Vista general
+## Overview
 
 ```mermaid
 flowchart TD
-    User["Usuario"] <-->|"Pi TUI"| Pi["Pi supervisor"]
+    User["User"] <-->|"Pi TUI"| Pi["Pi supervisor"]
     Pi <-->|"worker_* tools"| Ext["pi-extension"]
-    Ext <-->|"casos de uso"| App["WorkerManager\napplication service"]
-    App <-->|"estado y eventos"| Store["WorkerStore\njournal + snapshot"]
+    Ext <-->|"use cases"| App["WorkerManager\napplication service"]
+    App <-->|"state and events"| Store["WorkerStore\njournal + snapshot"]
     App <-->|"workspace"| Git["GitWorktreeManager"]
     App <-->|"ACP stable v1"| Acp["AcpWorkerClient"]
-    Acp <-->|"stdio ndjson"| Agy["agy acp\nAntigravity oficial"]
-    Agy -->|"Gemini-compatible API"| Endpoint["Gemini API / CLIProxy / otro endpoint"]
+    Acp <-->|"stdio ndjson"| Agy["agy acp\nofficial Antigravity"]
+    Agy -->|"Gemini-compatible API"| Endpoint["Gemini API / CLIProxy / other endpoint"]
 ```
 
-Pi nunca se conecta directamente al stdio del worker. La propiedad de la conexión es única: `WorkerManager` a través de `AcpWorkerClient`.
+Pi never connects directly to the worker's stdio. Connection ownership is unique: `WorkerManager` through `AcpWorkerClient`.
 
-## Flujo de spawn
+## Spawn flow
 
-1. `worker_spawn` valida argumentos en Pi.
-2. `WorkerManager.spawnWorker` registra el Worker en el journal con estado `queued`.
-3. La cola asigna un slot según `maxConcurrentWorkers`.
-4. Se prepara el workspace:
-   - `existing`: usar cwd explícito;
-   - `git-worktree`: crear branch/worktree determinista.
-5. Se preparan settings aisladas si se proporcionaron.
-6. Se arranca `agy acp`.
-7. `initialize` valida protocolo y capabilities.
-8. `session/new` crea la sesión con cwd absoluto.
-9. Si se pidió `model`, se aplica mediante `session/set_config_option` solo si el valor está anunciado.
-10. `session/prompt` envía la tarea inicial.
-11. Las updates ACP se convierten en `acp_update` journal events.
-12. El stop reason terminal se traduce a completed/cancelled/failed.
+1. `worker_spawn` validates arguments in Pi.
+2. `WorkerManager.spawnWorker` records the Worker in the journal with state `queued`.
+3. The queue assigns a slot according to `maxConcurrentWorkers`.
+4. The workspace is prepared:
+   - `existing`: use the explicit cwd;
+   - `git-worktree`: create a deterministic branch/worktree.
+5. Isolated settings are prepared if they were provided.
+6. `agy acp` is started.
+7. `initialize` validates the protocol and capabilities.
+8. `session/new` creates the session with an absolute cwd.
+9. If `model` was requested, it is applied via `session/set_config_option` only if the value is advertised.
+10. `session/prompt` sends the initial task.
+11. ACP updates are converted into `acp_update` journal events.
+12. The terminal stop reason is translated to completed/cancelled/failed.
 
-## Flujo de permission/elicitation
+## Permission/elicitation flow
 
 ```mermaid
 sequenceDiagram
@@ -43,72 +43,72 @@ sequenceDiagram
     participant Store as WorkerStore
     participant Pi as Pi supervisor
 
-    Agy->>Acp: session/request_permission o elicitation/create
+    Agy->>Acp: session/request_permission or elicitation/create
     Acp->>Mgr: handler
     Mgr->>Store: acp_request_opened
-    Store-->>Pi: evento local / notificación compacta
-    Mgr-->>Agy: request permanece abierta
+    Store-->>Pi: local event / compact notification
+    Mgr-->>Agy: request remains open
     Pi->>Mgr: worker_respond(workerId,requestId,...)
     Mgr->>Store: acp_request_closed
-    Mgr-->>Agy: response ACP
+    Mgr-->>Agy: ACP response
 ```
 
-Invariante: si el runtime muere antes de responder, el request se invalida. Nunca se responde una request de un `runtimeId` viejo después de restart.
+Invariant: if the runtime dies before responding, the request is invalidated. A request from an old `runtimeId` is never answered after restart.
 
-## Propiedad del estado
+## State ownership
 
-| Dato                              | Fuente autoritativa                          |
-| --------------------------------- | -------------------------------------------- |
-| estado operativo actual           | materialización del journal en `WorkerStore` |
-| ejecución real de este proceso Pi | runtime en memoria de `WorkerManager`        |
-| historial local recuperable       | `events.jsonl`                               |
-| consulta rápida tras restart      | `snapshot.json` + replay del journal         |
-| historial Langfuse futuro         | sistema externo, nunca control en vivo       |
+| Data                                 | Authoritative source                         |
+| ------------------------------------ | -------------------------------------------- |
+| current operational state            | journal materialization in `WorkerStore`     |
+| actual execution of this Pi process  | in-memory runtime in `WorkerManager`         |
+| recoverable local history            | `events.jsonl`                               |
+| quick lookup after restart           | `snapshot.json` + journal replay             |
+| future Langfuse history              | external system, never live control          |
 
-Después de reiniciar Pi, la combinación es deliberadamente conservadora: podemos mostrar lo registrado, pero no sabemos si un proceso externo siguió ejecutando. Por eso el estado activo persistido pasa a `disconnected` hasta que exista un mecanismo validado de reattach/resume.
+After restarting Pi, the combination is deliberately conservative: we can show what was recorded, but we do not know whether an external process kept running. That is why persisted active state becomes `disconnected` until a validated reattach/resume mechanism exists.
 
-## Contexto del supervisor
+## Supervisor context
 
-Hay dos canales diferentes:
+There are two different channels:
 
-1. **UI/local:** puede recibir muchos eventos y renderizarlos sin costo de contexto.
-2. **modelo supervisor:** recibe notificaciones compactas o resultados explícitos de tools.
+1. **UI/local:** can receive many events and render them at no context cost.
+2. **supervisor model:** receives compact notifications or explicit tool results.
 
-`worker_activity` devuelve eventos crudos/semicrudos y por tanto sí entra al contexto. Tiene `limit` máximo 100 y cursor `since_sequence`. El caller debe usar límites pequeños.
+`worker_activity` returns raw/semi-raw events and therefore does enter context. It has a maximum `limit` of 100 and a `since_sequence` cursor. The caller must use small limits.
 
-## Concurrencia
+## Concurrency
 
-`maxConcurrentWorkers` controla cuántos runtimes se inician. Los demás permanecen `queued`. El contador usa runtimes en memoria, no solo estados persistidos, para evitar iniciar demasiados procesos durante transiciones.
+`maxConcurrentWorkers` controls how many runtimes are started. The rest remain `queued`. The counter uses in-memory runtimes, not only persisted states, to avoid starting too many processes during transitions.
 
-La cancelación de un worker todavía en cola lo marca cancelado sin lanzar proceso. La cancelación activa usa `session/cancel`.
+Cancelling a worker still in the queue marks it cancelled without launching a process. Active cancellation uses `session/cancel`.
 
-## Fallos esperados
+## Expected failures
 
-| Fallo                       | Comportamiento                                                 |
-| --------------------------- | -------------------------------------------------------------- |
-| `agy` no existe             | worker `failed` con error de arranque/initialize               |
-| auth incorrecta             | `session/new` falla y worker `failed`                          |
-| proceso ACP muere           | worker activo `disconnected`, requests invalidados             |
-| respuesta a request stale   | error explícito                                                |
-| worktree path/branch existe | fallo sin borrar ni reutilizar                                 |
-| journal corrupto parcial    | líneas inválidas contadas/omitidas, snapshot sigue recuperable |
-| supervisor restart          | journal visible, runtime unknown `disconnected`                |
+| Failure                      | Behavior                                                       |
+| ---------------------------- | -------------------------------------------------------------- |
+| `agy` does not exist         | worker `failed` with startup/initialize error                  |
+| incorrect auth               | `session/new` fails and worker `failed`                        |
+| ACP process dies             | active worker `disconnected`, requests invalidated             |
+| response to stale request    | explicit error                                                 |
+| worktree path/branch exists  | failure without deleting or reusing                            |
+| partially corrupt journal    | invalid lines counted/omitted, snapshot remains recoverable    |
+| supervisor restart           | journal visible, runtime unknown `disconnected`                |
 
-## Separación de configuración
+## Configuration separation
 
-Hay tres niveles que no deben mezclarse:
+There are three levels that must not be mixed:
 
-1. **Pi supervisor:** provider/modelo de Pi.
-2. **Antigravity worker:** auth/settings/endpoint oficial de `agy`.
-3. **Upstream metadata:** etiquetas no operativas para explicar qué backend puede estar detrás de un endpoint.
+1. **Pi supervisor:** Pi's provider/model.
+2. **Antigravity worker:** official `agy` auth/settings/endpoint.
+3. **Upstream metadata:** non-operational labels to explain which backend may sit behind an endpoint.
 
-## Diseño de extensibilidad
+## Extensibility design
 
-El sistema está preparado para añadir Langfuse sin tocar el control de workers:
+The system is prepared to add Langfuse without touching worker control:
 
-- `WorkerStore` ya emite eventos ordenados;
-- `WorkerManager` no depende de telemetría;
-- los eventos tienen ids estables por worker y sequence;
-- `upstream` metadata ya está separada de launch operational config.
+- `WorkerStore` already emits ordered events;
+- `WorkerManager` does not depend on telemetry;
+- events have stable ids per worker and sequence;
+- `upstream` metadata is already separated from launch operational config.
 
-La integración debe consumir el journal/cola de forma asíncrona e idempotente.
+The integration must consume the journal/queue asynchronously and idempotently.

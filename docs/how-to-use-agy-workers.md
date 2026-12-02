@@ -1,125 +1,125 @@
-# Cómo usar pi-agy-fusion (workers Antigravity)
+# How to use pi-agy-fusion (Antigravity workers)
 
-Guía práctica de uso diario. Para arquitectura y diseño ver [`architecture.md`](architecture.md); para capacidades verificadas ver [`capability-matrix.md`](capability-matrix.md).
+A practical guide for day-to-day use. For architecture and design, see [`architecture.md`](architecture.md); for verified capabilities, see [`capability-matrix.md`](capability-matrix.md).
 
-## Instalación y carga
+## Installation and loading
 
-La extensión se instala con el installer de pi:
+Install the extension with pi's installer:
 
 ```bash
 cd ~/Dev/pi-agy-fusion
-pnpm build                                # necesario: core se consume desde dist
-pi install ./packages/pi-extension -l     # project-local (solo este repo)
-pi install ./packages/pi-extension        # global (todos los proyectos)
+pnpm build                                # required: core is consumed from dist
+pi install ./packages/pi-extension -l     # project-local (this repo only)
+pi install ./packages/pi-extension        # global (all projects)
 ```
 
-Requisitos para que cargue:
+Requirements for it to load:
 
-- El `package.json` de la extensión declara `"pi": { "extensions": ["./src/index.ts"] }` — sin ese campo pi no sabe qué archivo cargar y la extensión se ignora silenciosamente.
-- La instalación project-local (`.pi/settings.json`) solo carga **dentro del repo** y requiere aprobar la confianza del proyecto la primera vez.
-- `/reload` recarga extensiones en ubicaciones auto-descubiertas tras editar el código.
+- The extension's `package.json` declares `"pi": { "extensions": ["./src/index.ts"] }` — without that field, pi does not know which file to load and the extension is silently ignored.
+- A project-local install (`.pi/settings.json`) loads **only inside the repo** and requires you to approve project trust the first time.
+- `/reload` reloads extensions in auto-discovered locations after you edit the code.
 
-Verificación rápida de que está cargada — dentro de pi:
+Quick check that it is loaded — inside pi:
 
 ```
 > qué tools worker_* tienes disponibles?
 ```
 
-debería listar `worker_spawn`, `worker_list`, `worker_status`, `worker_result`, `worker_activity`, `worker_steer`, `worker_cancel`, `worker_respond`, `worker_trace`.
+It should list `worker_spawn`, `worker_list`, `worker_status`, `worker_result`, `worker_activity`, `worker_steer`, `worker_cancel`, `worker_respond`, `worker_trace`.
 
-## Las dos capas de uso
+## The two layers of use
 
-### 1. Lenguaje natural (la forma principal)
+### 1. Natural language (the primary way)
 
-El usuario **no** llama las tools directamente: el modelo supervisor las usa cuando se le pide trabajo delegable:
+You **do not** call the tools yourself. The supervisor model uses them when you ask for work that can be delegated:
 
 ```
-> implementa la migración de la tabla users en un worker mientras yo reviso el PR
-> cómo va el worker?
+> implement the users table migration in a worker while I review the PR
+> how is the worker doing?
 > dale steer: usa transacciones en vez de queries sueltas
-> cancela el worker de la migración
+> cancel the migration worker
 ```
 
-El supervisor decide cuándo usar `worker_spawn`, `worker_status`, `worker_steer`, `worker_cancel`, `worker_result`. Los workers corren en procesos `agy acp` **independientes** — no bloquean la conversación con pi y sobreviven (vía journal) a reinicios del supervisor.
+The supervisor decides when to use `worker_spawn`, `worker_status`, `worker_steer`, `worker_cancel`, and `worker_result`. Workers run in **independent** `agy acp` processes — they do not block the conversation with pi, and they survive supervisor restarts (via the journal).
 
-### 2. Comandos slash (inspección y control visual directo)
+### 2. Slash commands (direct visual inspection and control)
 
-| Comando                  | Qué hace                                                       |
-| ------------------------ | -------------------------------------------------------------- |
-| `/agy-workers`           | Overlay interactivo con el roster en vivo de todos los workers |
-| `/agy-worker <workerId>` | Abre el visor de actividad directamente para un worker         |
+| Command                  | What it does                                              |
+| ------------------------ | --------------------------------------------------------- |
+| `/agy-workers`           | Interactive overlay with the live roster of every worker |
+| `/agy-worker <workerId>` | Opens the activity viewer directly for one worker        |
 
-Además hay un **widget persistente bajo el editor** con el resumen compacto del roster (estado, actividad reciente, elapsed) — visible sin abrir nada.
+There is also a **persistent widget below the editor** with a compact roster summary (state, recent activity, elapsed) — visible without opening anything.
 
-## Teclas del roster (`/agy-workers`)
+## Roster keys (`/agy-workers`)
 
-| Tecla                  | Acción                                 |
-| ---------------------- | -------------------------------------- |
-| `↑`/`↓` o `k`/`j`      | Moverse entre workers                  |
-| `Enter`                | Abrir el visor del worker seleccionado |
-| `q` / `Esc` / `Ctrl+C` | Cerrar                                 |
+| Key                    | Action                              |
+| ---------------------- | ----------------------------------- |
+| `↑`/`↓` or `k`/`j`     | Move between workers                |
+| `Enter`                | Open the viewer for the selected worker |
+| `q` / `Esc` / `Ctrl+C` | Close                               |
 
-Al cerrar el visor se vuelve al roster; al cerrar el roster se sale del todo.
+Closing the viewer returns to the roster; closing the roster exits entirely.
 
-## Teclas del visor de worker
+## Worker viewer keys
 
-| Tecla                                 | Acción                                                            |
-| ------------------------------------- | ----------------------------------------------------------------- |
-| `Enter` o `s`                         | Abrir el composer de steering; `Enter` envía la guía              |
-| `x`                                   | Cancelar el worker                                                |
-| `p`                                   | Responder/abrir el request pendiente (permiso o pregunta)         |
-| `j`/`k`, flechas, `PageUp`/`PageDown` | Scroll (subir congela el auto-follow; volver al fondo lo reanuda) |
-| `g` / `G` (o `Home`/`End`)            | Ir al inicio / al final                                           |
-| `Enter` sobre opción de request       | Aprobar/elegir esa opción                                         |
-| `d` sobre request                     | Rechazar/cancelar el request                                      |
-| `q` / `Esc`                           | Cerrar el visor                                                   |
+| Key                                   | Action                                                                      |
+| ------------------------------------- | --------------------------------------------------------------------------- |
+| `Enter` or `s`                        | Open the steering composer; `Enter` sends the guidance                      |
+| `x`                                   | Cancel the worker                                                           |
+| `p`                                   | Answer or open the pending request (permission or question)                 |
+| `j`/`k`, arrows, `PageUp`/`PageDown`  | Scroll (scrolling up freezes auto-follow; returning to the bottom resumes it) |
+| `g` / `G` (or `Home`/`End`)           | Jump to the start / the end                                                |
+| `Enter` on a request option           | Approve or choose that option                                               |
+| `d` on a request                      | Decline or cancel the request                                               |
+| `q` / `Esc`                           | Close the viewer                                                            |
 
-## Flujo típico completo
+## A complete typical flow
 
-1. Abrir `pi` dentro del proyecto de trabajo.
-2. Pedir en lenguaje natural: `> spawnea un worker que escriba tests para src/foo.ts`.
-3. El widget bajo el editor empieza a actualizarse: estado `running`, última actividad.
-4. Si el worker pide permiso (ej. escribir un archivo) o hace una pregunta, llega una notificación al supervisor y el worker aparece marcado en el roster; con `/agy-workers` → `Enter` → `p` se abre la UI de acciones y se aprueba (`Enter` sobre la opción) o se rechaza (`d`).
-5. Para redirigir el trabajo sin esperar al supervisor: composer de steering con `s` en el visor.
-6. Al terminar, el supervisor recibe la notificación de completion y usa `worker_result` para integrar el resultado en la conversación.
+1. Open `pi` inside the working project.
+2. Ask in natural language: `> spawn a worker that writes tests for src/foo.ts`.
+3. The widget below the editor starts updating: state `running`, latest activity.
+4. If the worker asks for permission (for example, to write a file) or asks a question, the supervisor gets a notification and the worker is marked in the roster. With `/agy-workers` → `Enter` → `p`, the action UI opens; approve with `Enter` on the option, or decline with `d`.
+5. To redirect the work without waiting for the supervisor, open the steering composer with `s` in the viewer.
+6. When the worker finishes, the supervisor receives the completion notification and uses `worker_result` to fold the result into the conversation.
 
-## Caveats verificados con harness real
+## Caveats verified against the real harness
 
-- **Steering es cola, no interrupción.** El steer se acepta mid-turn pero se procesa cuando el turno en curso termina; no corta la generación actual (verificado: el worker completó su conteo hasta el final antes de atender el steer).
-- **Resume cross-process no restaura contexto confiablemente.** Tras un restart del proceso agy, no asumir que el worker recuerda el turno previo; el journal local de `.pi-agy-fusion/` es la fuente de verdad para reconstruir estado.
-- **Permisos y elicitation sí fluyen end-to-end** con modelo real (verificado con upstream gratuito).
-- **El modelo del worker** se selecciona entre los 8 ids fijos que acepta `agy acp` (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.x-flash`, `gemini-3.1-pro`). El routing real lo deciden los aliases de CLIProxyAPI — ver [`configuration.md`](configuration.md). Hoy `gemini-4-neon` → `baidu/ernie-5.5-flash-preview:free` (costo $0).
+- **Steering is a queue, not an interrupt.** A steer is accepted mid-turn but processed only when the current turn ends; it does not cut the generation in progress (verified: the worker finished its count to the end before handling the steer).
+- **Cross-process resume does not reliably restore context.** After an agy process restart, do not assume the worker remembers the previous turn. The local journal under `.pi-agy-fusion/` is the source of truth for reconstructing state.
+- **Permissions and elicitation do flow end to end** with a real model (verified against the free upstream).
+- **The worker model** is chosen from the 8 fixed ids that `agy acp` accepts (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.x-flash`, `gemini-3.1-pro`). Actual routing is decided by CLIProxyAPI aliases — see [`configuration.md`](configuration.md). Today `gemini-4-neon` → `baidu/ernie-5.5-flash-preview:free` (cost $0).
 
-## Skill del supervisor
+## Supervisor skill
 
-El paquete incluye el skill `supervise-agy-worker` (`skills/supervise-agy-worker/SKILL.md`) que pi carga automáticamente con la extensión. Le enseña al modelo supervisor el conocimiento operativo que no cabe en descripciones de tools: los 8 ids de modelo válidos (y por qué los nombres upstream no sirven), prompts autocontenidos, disciplina de monitoreo sin polling, semántica de cola del steering, y la obligación de responder permisos pronto. Si el supervisor comete errores de uso (modelos inválidos, settings faltantes), revisa primero que el skill esté cargado.
+The package includes the `supervise-agy-worker` skill (`skills/supervise-agy-worker/SKILL.md`), which pi loads automatically with the extension. It teaches the supervisor model the operational knowledge that does not fit in tool descriptions: the 8 valid model ids (and why upstream names do not work), self-contained prompts, monitoring discipline without polling, steering's queue semantics, and the obligation to answer permissions promptly. If the supervisor misuses the tools (invalid models, missing settings), check first that the skill is loaded.
 
-## Credenciales de workers (env file)
+## Worker credentials (env file)
 
-Los procesos `agy` heredan el entorno de pi. Para no tener que exportar `GEMINI_API_KEY` en cada shell, la extensión lee archivos de env estilo dotenv y los aplica como defaults a **todos** los workers:
+`agy` processes inherit pi's environment. So you do not have to export `GEMINI_API_KEY` in every shell, the extension reads dotenv-style env files and applies them as defaults to **every** worker:
 
-| Archivo                         | Alcance                               |
-| ------------------------------- | ------------------------------------- |
-| `~/.pi-agy-fusion/env`          | machine-global, todos los proyectos   |
-| `<proyecto>/.pi-agy-fusion/env` | solo ese proyecto (tiene precedencia) |
+| File                            | Scope                                      |
+| ------------------------------- | ------------------------------------------ |
+| `~/.pi-agy-fusion/env`          | Machine-global, every project              |
+| `<proyecto>/.pi-agy-fusion/env` | That project only (takes precedence)       |
 
-Formato `KEY=VALUE`, un par por línea, `#` comentarios. Ejemplo típico con CLIProxy:
+Format is `KEY=VALUE`, one pair per line, `#` for comments. Typical example with CLIProxy:
 
 ```
 GEMINI_API_KEY=<access-key-de-cliproxy>
 GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317
 ```
 
-Reglas:
+Rules:
 
-- **chmod 600, nunca commitear** — el proyecto `.pi-agy-fusion/` ya está gitignored.
-- Los valores del archivo solo llenan huecos: una variable ya presente en el entorno de pi (exportada en shell) **gana** sobre el archivo.
-- Los valores nunca se journalizan — el journal registra únicamente los nombres de las keys.
-- Sin estas credenciales el worker falla en spawn con `Authentication required` (verificado).
+- **chmod 600, never commit** — the project `.pi-agy-fusion/` directory is already gitignored.
+- File values only fill gaps: a variable already present in pi's environment (exported in the shell) **wins** over the file.
+- Values are never journaled — the journal records key names only.
+- Without these credentials, the worker fails at spawn with `Authentication required` (verified).
 
-## Langfuse (opcional)
+## Langfuse (optional)
 
-Export deshabilitado por default. Para activarlo, exportar antes de abrir pi:
+Export is disabled by default. To enable it, export these before opening pi:
 
 ```bash
 export PI_AGY_LANGFUSE_ENABLED=true
@@ -129,17 +129,17 @@ export LANGFUSE_BASE_URL=https://cloud.langfuse.com   # opcional si es cloud
 export PI_AGY_LANGFUSE_EXPORT_PAYLOADS=true           # opcional: incluir prompts/contenido redactado
 ```
 
-Con export activo:
+With export enabled:
 
-- El supervisor puede usar `worker_trace` (resume observaciones del trace del worker vía API v2) y `langfuse_export_status` (salud del exporter: cola, drops, fallos).
-- El transporte es OTLP/HTTP (`/api/public/otel/v1/traces`); la API v3 de ingestion fue retirada de Langfuse Cloud el 2026-11-16 — ver [`langfuse-roadmap.md`](langfuse-roadmap.md).
-- El export nunca bloquea ni interfiere con los workers: cola acotada con drop-oldest, backoff exponencial y checkpoints en `.pi-agy-fusion/langfuse-checkpoints.json`.
+- The supervisor can use `worker_trace` (summarize observations from the worker trace via API v2) and `langfuse_export_status` (exporter health: queue, drops, failures).
+- Transport is OTLP/HTTP (`/api/public/otel/v1/traces`); the v3 ingestion API was removed from Langfuse Cloud on 2026-11-16 — see [`langfuse-roadmap.md`](langfuse-roadmap.md).
+- Export never blocks or interferes with workers: a bounded queue with drop-oldest, exponential backoff, and checkpoints in `.pi-agy-fusion/langfuse-checkpoints.json`.
 
-## Troubleshooting rápido
+## Quick troubleshooting
 
-| Síntoma                                   | Causa probable                                                                                                                                                     |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/agy-workers` no aparece en autocomplete | La extensión no está instalada para este directorio (project-local vs global), o falta el campo `pi` en package.json, o el proyecto no está aprobado como confiado |
-| Tools worker_* ausentes                   | Igual que arriba; verificar con `> qué tools worker_* tienes?`                                                                                                     |
-| Worker no arranca / error de modelo       | El id de modelo no es uno de los 8 fijos de agy, o el alias no rutea en CLIProxy — ver [`troubleshooting.md`](troubleshooting.md)                                  |
-| `worker_trace` dice "export disabled"     | Falta `PI_AGY_LANGFUSE_ENABLED=true` o las keys en el entorno de pi                                                                                                |
+| Symptom                                   | Likely cause                                                                                                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/agy-workers` does not appear in autocomplete | The extension is not installed for this directory (project-local vs global), the `pi` field is missing from package.json, or the project has not been approved as trusted |
+| worker_* tools missing                    | Same as above; verify with `> qué tools worker_* tienes?`                                                                                                                 |
+| Worker does not start / model error       | The model id is not one of agy's 8 fixed ids, or the alias does not route in CLIProxy — see [`troubleshooting.md`](troubleshooting.md)                                    |
+| `worker_trace` says "export disabled"     | `PI_AGY_LANGFUSE_ENABLED=true` or the keys are missing from pi's environment                                                                                              |

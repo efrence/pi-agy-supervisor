@@ -1,21 +1,21 @@
-# Persistencia y recuperación
+# Persistence and recovery
 
-## Objetivo
+## Purpose
 
-El journal local permite responder:
+The local journal answers:
 
-- qué workers existen/existieron;
-- en qué estado quedaron registrados;
-- qué events ocurrieron y en qué orden;
-- qué requests estaban abiertos/resueltos;
-- qué workspace y launch metadata se usaron;
-- qué pasó antes de un restart/crash.
+- which workers exist or existed;
+- what state they were last recorded in;
+- which events occurred, and in what order;
+- which requests were open or resolved;
+- which workspace and launch metadata were used;
+- what happened before a restart or crash.
 
-No intenta demostrar qué siguió ejecutándose fuera del supervisor después de perder el runtime.
+It does not try to prove what kept running outside the supervisor after the runtime was lost.
 
-## Archivos
+## Files
 
-Por defecto, bajo el cwd de Pi:
+By default, under Pi's cwd:
 
 ```text
 .pi-agy-fusion/
@@ -27,11 +27,11 @@ Por defecto, bajo el cwd de Pi:
         settings.json
 ```
 
-`.pi-agy-fusion/` está ignorado por git.
+`.pi-agy-fusion/` is gitignored.
 
 ## Event journal
 
-Cada línea de `events.jsonl` es un evento JSON independiente:
+Each line of `events.jsonl` is an independent JSON event:
 
 ```json
 {
@@ -44,116 +44,116 @@ Cada línea de `events.jsonl` es un evento JSON independiente:
 }
 ```
 
-Invariantes:
+Invariants:
 
-- `sequence` positivo y monótono por worker;
-- append-only: no se reescriben eventos previos;
-- eventos desconocidos se conservan como datos forward-compatible;
-- líneas corruptas se cuentan como inválidas durante carga y no detienen todo el recovery.
+- `sequence` is positive and monotonic per worker;
+- append-only: prior events are never rewritten;
+- unknown events are retained as forward-compatible data;
+- corrupt lines are counted as invalid during load and do not abort recovery.
 
-## Tipos de eventos principales
+## Primary event types
 
-| Evento                                   | Significado                                             |
-| ---------------------------------------- | ------------------------------------------------------- |
-| `worker_registered`                      | creación del agregado                                   |
-| `worker_status_changed`                  | transición explícita de estado                          |
-| `worker_patch`                           | actualización de metadata/workspace/launch/capabilities |
-| `acp_initialized`                        | initialize response redacted/estructural                |
-| `acp_session_started`                    | sesión ACP creada y config options                      |
-| `acp_config_applied`                     | config option aplicada                                  |
-| `acp_update`                             | notification ACP persistida                             |
-| `acp_prompt_finished`                    | respuesta terminal del prompt                           |
-| `acp_request_opened`                     | permission/elicitation abierta                          |
-| `acp_request_closed`                     | resolución/cancel/invalidación                          |
-| `worker_steered` / `worker_steer_failed` | steering enviado/fallido                                |
-| `worker_cancel_sent`                     | cancellation enviada                                    |
-| `worker_completed`                       | `end_turn` aceptado como completion                     |
-| `worker_failed`                          | fallo terminal                                          |
-| `worker_cancelled`                       | cancelación terminal                                    |
-| `worker_disconnected`                    | runtime perdido/desconocido                             |
-| `worker_reconciled`                      | restart reconciliation aplicada                         |
-| `worker_runtime_closed`                  | cleanup local terminado                                 |
+| Event                                    | Meaning                                                  |
+| ---------------------------------------- | -------------------------------------------------------- |
+| `worker_registered`                      | aggregate created                                        |
+| `worker_status_changed`                  | explicit state transition                                |
+| `worker_patch`                           | metadata/workspace/launch/capabilities update            |
+| `acp_initialized`                        | redacted/structural initialize response                  |
+| `acp_session_started`                    | ACP session created and config options                   |
+| `acp_config_applied`                     | config option applied                                    |
+| `acp_update`                             | ACP notification persisted                               |
+| `acp_prompt_finished`                    | terminal prompt response                                 |
+| `acp_request_opened`                     | permission/elicitation opened                            |
+| `acp_request_closed`                     | resolution/cancel/invalidation                           |
+| `worker_steered` / `worker_steer_failed` | steering sent/failed                                     |
+| `worker_cancel_sent`                     | cancellation sent                                        |
+| `worker_completed`                       | `end_turn` accepted as completion                        |
+| `worker_failed`                          | terminal failure                                         |
+| `worker_cancelled`                       | terminal cancellation                                    |
+| `worker_disconnected`                    | runtime lost/unknown                                     |
+| `worker_reconciled`                      | restart reconciliation applied                           |
+| `worker_runtime_closed`                  | local cleanup finished                                   |
 
 ## Snapshot
 
-`snapshot.json` acelera recovery. No reemplaza al journal.
+`snapshot.json` speeds up recovery. It does not replace the journal.
 
-En `init()`:
+In `init()`:
 
-1. se lee snapshot si existe;
-2. se lee todo `events.jsonl`;
-3. se aplican eventos en orden;
-4. se corrige `eventSequence` al máximo observado;
-5. se escribe snapshot actualizado.
+1. the snapshot is read if it exists;
+2. all of `events.jsonl` is read;
+3. events are applied in order;
+4. `eventSequence` is corrected to the highest value observed;
+5. the updated snapshot is written.
 
-Si el snapshot es viejo o corrupto, el journal sigue mandando.
+If the snapshot is stale or corrupt, the journal remains authoritative.
 
-## Escritura y ordering
+## Writes and ordering
 
-`WorkerStore` serializa escrituras mediante una cola en memoria. Así se evita que dos operaciones concurrentes asignen el mismo sequence o intercalen parcialmente eventos.
+`WorkerStore` serializes writes through an in-memory queue. That prevents two concurrent operations from assigning the same sequence or partially interleaving events.
 
-Los listeners reciben eventos después de aplicar el reducer.
+Listeners receive events after the reducer has been applied.
 
-## Reconciliación
+## Reconciliation
 
-El recovery correcto no consiste en “volver a conectar” automáticamente. En este corte, el sistema es conservador:
+Correct recovery is not automatic reconnection. In this cut, the system is conservative:
 
-- estado registrado visible inmediatamente;
-- ejecución viva desconocida;
-- active workers pasan a `disconnected`;
-- requests abiertos pasan a `invalidated`;
-- no se permite responder stale requests.
+- recorded state is visible immediately;
+- live execution is unknown;
+- active workers move to `disconnected`;
+- open requests move to `invalidated`;
+- stale requests cannot be answered.
 
-## Validación externa
+## External validation
 
-La utilidad Python valida integridad estructural sin Node:
+The Python utility checks structural integrity without Node:
 
 ```bash
 uv run python/journal_verify.py .pi-agy-fusion/events.jsonl
 ```
 
-Comprueba:
+It checks:
 
-- JSON válido por línea;
-- ids/timestamps/type presentes;
-- sequence positivo;
-- sequence monótono por worker.
+- valid JSON per line;
+- ids/timestamps/type present;
+- positive sequence;
+- monotonic sequence per worker.
 
-Fixture incluido:
+Included fixture:
 
 ```bash
 uv run python/journal_verify.py tests/fixtures/events.jsonl
 ```
 
-## Redacción y secretos
+## Redaction and secrets
 
-El journal puede contener:
+The journal may contain:
 
-- prompts de worker;
-- resúmenes de permission requests;
-- ACP updates/tool payload según emita el harness;
-- paths de workspace;
-- config options y metadata de launch.
+- worker prompts;
+- permission-request summaries;
+- ACP updates/tool payloads as emitted by the harness;
+- workspace paths;
+- config options and launch metadata.
 
-No debe contener:
+It must not contain:
 
 - `GEMINI_API_KEY`;
-- access keys CLIProxy/OpenRouter;
+- CLIProxy/OpenRouter access keys;
 - OAuth tokens;
-- settings secretas.
+- secret settings.
 
-El sistema registra únicamente hechos no secretos como:
+The system records only non-secret facts such as:
 
 - `hasGeminiApiKey: boolean`;
 - `geminiBaseUrlHost`;
 - `envKeys`;
 - `settingsKeys`.
 
-Aun así, prompts y tool payloads pueden contener secretos si el usuario los incluye. Ver [`security.md`](security.md).
+Even so, prompts and tool payloads can contain secrets if the user includes them. See [`security.md`](security.md).
 
-## Limitaciones actuales
+## Current limitations
 
-- no hay compaction/truncation del JSONL histórico;
-- el snapshot es una optimización simple, no una base de datos;
-- no existe reattach validado a procesos `agy` sobrevivientes;
-- exportación Langfuse aún no consume este journal.
+- historical JSONL is not compacted or truncated;
+- the snapshot is a simple optimization, not a database;
+- there is no validated reattach to surviving `agy` processes;
+- Langfuse export does not yet consume this journal.

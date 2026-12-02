@@ -1,102 +1,102 @@
-# Antigravity y ACP
+# Antigravity and ACP
 
-## Principio de integración
+## Integration principle
 
-Los workers se ejecutan con el harness oficial de Antigravity:
+Workers run on the official Antigravity harness:
 
 ```text
 agy acp
 ```
 
-No reimplementamos:
+We do not reimplement:
 
-- agent loop;
-- filesystem/shell/edit tools;
-- permission engine;
+- the agent loop;
+- filesystem, shell, or edit tools;
+- the permission engine;
 - authentication;
 - session persistence;
 - model invocation;
-- streaming/tool-call protocol interno.
+- the internal streaming and tool-call protocol.
 
-El proyecto actúa como cliente ACP estable v1 usando `@agentclientprotocol/sdk`.
+This project is a stable ACP v1 client, built on `@agentclientprotocol/sdk`.
 
-## Versiones verificadas
+## Verified versions
 
-| Componente                 | Versión                         |
+| Component                  | Version                         |
 | -------------------------- | ------------------------------- |
 | `agy`                      | 1.5.22                          |
 | ACP protocol               | stable v1 (`protocolVersion=1`) |
 | `@agentclientprotocol/sdk` | 2.12.0                          |
 | `pi`                       | 1.7.0                           |
 
-Las capacidades reales están en [`capability-matrix.md`](capability-matrix.md).
+The capabilities actually observed are documented in [`capability-matrix.md`](capability-matrix.md).
 
-## Ciclo protocolar usado
+## Protocol cycle in use
 
-1. spawn de `agy acp` con stdio pipes;
-2. NDJSON stream del SDK;
-3. `initialize` con client identity/capabilities;
-4. `session/new` con `cwd` absoluto;
-5. opcionalmente `session/set_config_option` para modelo;
+1. spawn `agy acp` with stdio pipes;
+2. NDJSON stream from the SDK;
+3. `initialize` with client identity and capabilities;
+4. `session/new` with an absolute `cwd`;
+5. optionally `session/set_config_option` for the model;
 6. `session/prompt`;
-7. recepción de `session/update`;
-8. respuesta a client-initiated permission/elicitation;
-9. `session/cancel` cuando se solicita;
-10. cierre del proceso cliente cuando termina el turno.
+7. receive `session/update`;
+8. respond to client-initiated permission and elicitation requests;
+9. `session/cancel` when requested;
+10. shut down the client process when the turn ends.
 
-## Client capabilities anunciadas
+## Advertised client capabilities
 
-El cliente actualmente anuncia:
+The client currently advertises:
 
 - elicitation form support;
 - session notices;
 - plan support;
-- sin fs server-side;
-- sin terminal server-side;
-- sin terminal auth.
+- no server-side fs;
+- no server-side terminal;
+- no terminal auth.
 
-Esto significa que Antigravity conserva la ejecución de tools. El cliente solo recibe/requests control protocolar.
+Antigravity therefore keeps tool execution. The client only receives updates and issues protocol control requests.
 
-## Config options de sesión
+## Session config options
 
-El probe real observó tres config options:
+A live probe observed three config options:
 
-| id              | categoría     | ejemplos                                                                                             |
+| id              | category      | examples                                                                                             |
 | --------------- | ------------- | ---------------------------------------------------------------------------------------------------- |
 | `model`         | model         | `gemini-3.1-pro`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, flashes |
 | `thought_level` | thought_level | `low`, `high`                                                                                        |
 | `mode`          | mode          | `default`, `accept-edits`, `plan`                                                                    |
 
-Si el caller pide un modelo, `WorkerManager`:
+When the caller requests a model, `WorkerManager`:
 
-1. busca option `category=model` o `id=model`;
-2. valida que el valor esté entre los values anunciados;
-3. llama `session/set_config_option`;
-4. falla el worker si no puede aplicar lo pedido.
+1. looks up the option with `category=model` or `id=model`;
+2. checks that the value is among the advertised values;
+3. calls `session/set_config_option`;
+4. fails the worker if the requested value cannot be applied.
 
-No intenta forzar valores custom que el harness no anuncia.
+It does not try to force custom values the harness does not advertise.
 
-## Autenticación
+## Authentication
 
-`agy acp` requiere una auth mode soportada antes de `session/new`. Los métodos anunciados por el servidor real incluyen:
+`agy acp` requires a supported auth mode before `session/new`. Methods advertised by the real server include:
 
 - `oauth-personal`;
 - `oauth-business`;
 - `gemini-api-key`;
 - `agent-platform`.
 
-El manager no elige ni persiste credenciales. Usa el entorno y settings que tú proporciones.
+The manager neither selects nor persists credentials. It uses the environment and settings you provide.
 
-### Gemini API key / endpoint compatible
+### Gemini API key / compatible endpoint
 
-Para el modo directo Gemini API:
+For direct Gemini API mode:
 
 ```bash
 GEMINI_API_KEY=<key>
 GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317
 ```
 
-y settings:
+and settings:
 
 ```json
 {
@@ -104,16 +104,16 @@ y settings:
 }
 ```
 
-Observaciones verificadas:
+Verified observations:
 
-- `GOOGLE_GEMINI_BASE_URL` debe ser el root, sin `/v1beta`;
-- `GEMINI_API_KEY` solo no basta;
-- `agy acp` no acepta el flag root `--settings`;
-- `agy acp --gemini-dir <dir>` sí permite settings aisladas.
+- `GOOGLE_GEMINI_BASE_URL` must be the root, without `/v1beta`;
+- `GEMINI_API_KEY` alone is not enough;
+- `agy acp` does not accept a root `--settings` flag;
+- `agy acp --gemini-dir <dir>` does allow isolated settings.
 
-## Settings aisladas por worker
+## Isolated settings per worker
 
-`worker_spawn` acepta:
+`worker_spawn` accepts:
 
 ```json
 {
@@ -123,101 +123,101 @@ Observaciones verificadas:
 }
 ```
 
-El manager crea:
+The manager creates:
 
 ```text
 .pi-agy-fusion/gemini/<workerId>/antigravity-cli/settings.json
 ```
 
-con permisos `0600` y ejecuta:
+with mode `0600` and runs:
 
 ```text
 agy acp --gemini-dir .pi-agy-fusion/gemini/<workerId>
 ```
 
-Esto evita mutar:
+This avoids mutating:
 
 ```text
 ~/.gemini/antigravity-cli/settings.json
 ```
 
-Si ya tienes un directorio correctamente configurado, puedes pasar `geminiDir` en vez de `settings`.
+If you already have a correctly configured directory, pass `geminiDir` instead of `settings`.
 
 ## CLIProxy/OpenRouter
 
-CLIProxyAPI puede exponer una superficie Gemini-compatible. En la máquina validada:
+CLIProxyAPI can expose a Gemini-compatible surface. On the machine used for validation:
 
 ```text
 http://127.0.0.1:8317
 ```
 
-respondió rutas Gemini y un prompt ACP simple terminó correctamente usando la access key local como `GEMINI_API_KEY`.
+served Gemini routes, and a simple ACP prompt completed successfully using the local access key as `GEMINI_API_KEY`.
 
-Matiz importante:
+Important nuance:
 
-- esto usa una función documentada de `agy` —endpoint Gemini-compatible—;
-- la traducción Gemini→OpenAI/OpenRouter depende de CLIProxy;
-- no es una promesa oficial de Google;
-- el comportamiento de tool calling varía por upstream model;
-- `customModelsConfig` no se expone correctamente en ACP como selector operativo en la versión probada;
-- aliases CLIProxy son el workaround práctico cuando necesitas forzar un upstream exacto.
+- this uses a documented `agy` feature — a Gemini-compatible endpoint;
+- Gemini→OpenAI/OpenRouter translation depends on CLIProxy;
+- it is not an official Google guarantee;
+- tool-calling behavior varies by upstream model;
+- `customModelsConfig` is not correctly exposed in ACP as an operational selector in the version that was probed;
+- CLIProxy aliases are the practical workaround when you need to force an exact upstream.
 
-`upstreamProvider`/`upstreamModel` en `worker_spawn` son metadata no secreta. No cambian routing ni auth.
+`upstreamProvider` and `upstreamModel` on `worker_spawn` are non-secret metadata. They do not change routing or auth.
 
 ## Steering
 
-ACP permite enviar `session/prompt` adicional a la misma sesión. El manager implementa eso como steering.
+ACP allows an additional `session/prompt` on the same session. The manager implements that as steering.
 
-No afirmamos que sea:
+We do not claim that it is:
 
-- pausa;
-- interrupción inmediata de tool;
-- rewind;
-- edición del prompt original;
-- garantía de que el modelo obedezca antes de terminar.
+- a pause;
+- an immediate tool interrupt;
+- a rewind;
+- an edit of the original prompt;
+- a guarantee that the model will comply before the turn ends.
 
-La semántica real depende del harness/modelo y está pendiente de validación en una turn larga.
+Actual semantics depend on the harness and model, and still need validation on a long turn.
 
-## Cancelación
+## Cancellation
 
-`session/cancel` cancela el turno actual. En el probe real terminó con:
+`session/cancel` cancels the current turn. In the live probe it ended with:
 
 ```text
 stopReason=cancelled
 ```
 
-Cancelación no implica:
+Cancellation does not imply:
 
-- borrar workspace;
-- borrar journal;
-- destruir la conversación;
-- cerrar una sesión persistente;
-- revertir cambios ya hechos por tools.
+- deleting the workspace;
+- deleting the journal;
+- destroying the conversation;
+- closing a persistent session;
+- reverting changes tools have already made.
 
 ## Resume/load/list/close
 
-`session/list` está soportado en el probe real dentro del mismo proceso.
+`session/list` is supported in the live probe within the same process.
 
-`session/resume`, `session/load` y `session/close` no se exponen como flujo confiable todavía porque falta validar:
+`session/resume`, `session/load`, and `session/close` are not yet exposed as a reliable flow, because these points are still unvalidated:
 
-- si persisten después de terminar el proceso;
-- si requieren el mismo server process;
-- qué historial devuelven;
-- qué ocurre con requests y tools pendientes;
-- cómo se correlacionan con el journal local.
+- whether they persist after the process exits;
+- whether they require the same server process;
+- what history they return;
+- what happens to pending requests and tools;
+- how they correlate with the local journal.
 
-## Errores protocolares
+## Protocol errors
 
-El cliente aplica timeouts cooperativos usando cancellation signals de ACP. Un timeout no debe interpretarse automáticamente como worker failed permanentemente; se traduce según el caso:
+The client applies cooperative timeouts using ACP cancellation signals. A timeout must not be read automatically as a permanently failed worker; it is mapped by case:
 
-- initialize/session new: normalmente worker failed;
-- prompt terminado con excepción: worker failed salvo cancelación explícita;
-- conexión cerrada inesperadamente: disconnected.
+- initialize or session new: normally worker failed;
+- prompt ended with an exception: worker failed, unless cancellation was explicit;
+- connection closed unexpectedly: disconnected.
 
-## Lo que no debe asumirse
+## What must not be assumed
 
-- que todos los modelos visibles en Antigravity Desktop estén disponibles para cualquier cliente ACP;
-- que un selector de modelo expuesto sea el upstream real;
-- que quietud signifique fallo;
-- que una sesión pueda reanudarse tras restart sin validación;
-- que tool updates contengan tokens/costes/razonamiento oculto.
+- that every model visible in Antigravity Desktop is available to every ACP client;
+- that an exposed model selector is the real upstream;
+- that silence means failure;
+- that a session can be resumed after a restart without validation;
+- that tool updates contain tokens, costs, or hidden reasoning.
