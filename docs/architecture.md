@@ -57,13 +57,13 @@ Invariant: if the runtime dies before responding, the request is invalidated. A 
 
 ## State ownership
 
-| Data                                 | Authoritative source                         |
-| ------------------------------------ | -------------------------------------------- |
-| current operational state            | journal materialization in `WorkerStore`     |
-| actual execution of this Pi process  | in-memory runtime in `WorkerManager`         |
-| recoverable local history            | `events.jsonl`                               |
-| quick lookup after restart           | `snapshot.json` + journal replay             |
-| future Langfuse history              | external system, never live control          |
+| Data                                | Authoritative source                     |
+| ----------------------------------- | ---------------------------------------- |
+| current operational state           | journal materialization in `WorkerStore` |
+| actual execution of this Pi process | in-memory runtime in `WorkerManager`     |
+| recoverable local history           | `events.jsonl`                           |
+| quick lookup after restart          | `snapshot.json` + journal replay         |
+| future Langfuse history             | external system, never live control      |
 
 After restarting Pi, the combination is deliberately conservative: we can show what was recorded, but we do not know whether an external process kept running. That is why persisted active state becomes `disconnected` until a validated reattach/resume mechanism exists.
 
@@ -84,15 +84,15 @@ Cancelling a worker still in the queue marks it cancelled without launching a pr
 
 ## Expected failures
 
-| Failure                      | Behavior                                                       |
-| ---------------------------- | -------------------------------------------------------------- |
-| `agy` does not exist         | worker `failed` with startup/initialize error                  |
-| incorrect auth               | `session/new` fails and worker `failed`                        |
-| ACP process dies             | active worker `disconnected`, requests invalidated             |
-| response to stale request    | explicit error                                                 |
-| worktree path/branch exists  | failure without deleting or reusing                            |
-| partially corrupt journal    | invalid lines counted/omitted, snapshot remains recoverable    |
-| supervisor restart           | journal visible, runtime unknown `disconnected`                |
+| Failure                     | Behavior                                                    |
+| --------------------------- | ----------------------------------------------------------- |
+| `agy` does not exist        | worker `failed` with startup/initialize error               |
+| incorrect auth              | `session/new` fails and worker `failed`                     |
+| ACP process dies            | active worker `disconnected`, requests invalidated          |
+| response to stale request   | explicit error                                              |
+| worktree path/branch exists | failure without deleting or reusing                         |
+| partially corrupt journal   | invalid lines counted/omitted, snapshot remains recoverable |
+| supervisor restart          | journal visible, runtime unknown `disconnected`             |
 
 ## Configuration separation
 

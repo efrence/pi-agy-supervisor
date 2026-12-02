@@ -22,14 +22,14 @@ pnpm ready
 
 Breakdown:
 
-| Command                                                       | What it validates                    |
-| ------------------------------------------------------------- | ------------------------------------ |
-| `pnpm check`                                                  | format, lint, and Vite+ typecheck    |
-| `pnpm test`                                                   | Vitest across every package          |
-| `pnpm build`                                                  | core, extension, and probe builds    |
-| `pnpm ready`                                                  | check + test + build                 |
+| Command                                                       | What it validates                      |
+| ------------------------------------------------------------- | -------------------------------------- |
+| `pnpm check`                                                  | format, lint, and Vite+ typecheck      |
+| `pnpm test`                                                   | Vitest across every package            |
+| `pnpm build`                                                  | core, extension, and probe builds      |
+| `pnpm ready`                                                  | check + test + build                   |
 | `pnpm probe:mock`                                             | capability probe against the simulator |
-| `uv run python/journal_verify.py tests/fixtures/events.jsonl` | fixture journal integrity            |
+| `uv run python/journal_verify.py tests/fixtures/events.jsonl` | fixture journal integrity              |
 
 ## Current deterministic coverage
 

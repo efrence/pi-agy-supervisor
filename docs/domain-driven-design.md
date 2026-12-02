@@ -8,20 +8,20 @@ This project applies Domain-Driven Design (DDD) pragmatically. The goal is not c
 
 ## Ubiquitous language
 
-| Term              | Meaning in this project                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Supervisor        | The primary agent run by Pi. It delegates and observes, but does not run the worker loop.                           |
-| Worker            | An independent unit of work, identified by `workerId`, usually bound to an ACP session.                             |
-| ACP session       | A protocol session created with `session/new` inside an `agy acp` process.                                          |
-| Runtime           | The live ACP process or client that currently controls a session. It does not automatically survive Pi.             |
-| Pending request   | An open permission request or elicitation, identified by `requestId` and bound to a `runtimeId`.                    |
-| Steering          | Sending an additional prompt to an active session. It does not promise a pause or immediate interruption.           |
-| Cancellation      | `session/cancel` of the current turn. It does not delete the conversation or the workspace.                         |
-| Journal           | An append-only record of operational events, used as the local source of truth.                                     |
+| Term              | Meaning in this project                                                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Supervisor        | The primary agent run by Pi. It delegates and observes, but does not run the worker loop.                               |
+| Worker            | An independent unit of work, identified by `workerId`, usually bound to an ACP session.                                 |
+| ACP session       | A protocol session created with `session/new` inside an `agy acp` process.                                              |
+| Runtime           | The live ACP process or client that currently controls a session. It does not automatically survive Pi.                 |
+| Pending request   | An open permission request or elicitation, identified by `requestId` and bound to a `runtimeId`.                        |
+| Steering          | Sending an additional prompt to an active session. It does not promise a pause or immediate interruption.               |
+| Cancellation      | `session/cancel` of the current turn. It does not delete the conversation or the workspace.                             |
+| Journal           | An append-only record of operational events, used as the local source of truth.                                         |
 | Reconciliation    | The post-startup or post-restart process that marks unknown execution as `disconnected` and invalidates stale requests. |
-| Workspace         | The directory a worker operates in: an existing directory or a git worktree.                                        |
-| Capability        | An operation that may be supported, unsupported, or unverified for the real runtime.                                |
-| Upstream metadata | Non-operational, non-secret information about the final provider and model, useful for telemetry.                   |
+| Workspace         | The directory a worker operates in: an existing directory or a git worktree.                                            |
+| Capability        | An operation that may be supported, unsupported, or unverified for the real runtime.                                    |
+| Upstream metadata | Non-operational, non-secret information about the final provider and model, useful for telemetry.                       |
 
 ## Bounded contexts
 

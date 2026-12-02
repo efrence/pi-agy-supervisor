@@ -15,10 +15,10 @@ You keep talking to Pi. The workers do the long-running work in isolated process
 
 ## Live UI inside Pi
 
-| Command                  | What it does                              |
-| ------------------------ | ----------------------------------------- |
-| `/agy-workers`           | interactive overlay with the live roster  |
-| `/agy-worker <workerId>` | opens a worker's activity viewer          |
+| Command                  | What it does                             |
+| ------------------------ | ---------------------------------------- |
+| `/agy-workers`           | interactive overlay with the live roster |
+| `/agy-worker <workerId>` | opens a worker's activity viewer         |
 
 A persistent widget under the editor summarizes the roster. In the viewer: steering composer (`s`), cancellation (`x`), permission and question actions (`p`, `Enter` approves, `d` declines), scroll with freeze (`j`/`k`, `g`/`G`). Full key and flow guide in [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md).
 
@@ -40,19 +40,19 @@ Langfuse export is OTLP/HTTP (`/api/public/otel/v1/traces`) because Langfuse Clo
 
 You rarely call anything directly — you talk to Pi, and Pi uses these tools:
 
-| Tool                     | Purpose                                                    |
-| ------------------------ | ---------------------------------------------------------- |
-| `worker_spawn`           | create or enqueue a worker and return `workerId` quickly  |
-| `worker_list`            | compact roster without transcripts                         |
-| `worker_status`          | state, capabilities, and open requests                     |
-| `worker_result`          | final result, or state if still active                     |
-| `worker_activity`        | bounded local events; enters context only when requested   |
-| `worker_steer`           | send an additional instruction to the ACP session          |
-| `worker_cancel`          | cancel the current turn                                    |
-| `worker_respond`         | answer an open permission or elicitation                   |
-| `worker_set_mode`        | switch a live worker's permission mode (control plane)     |
-| `worker_trace`           | bounded summary of the worker Langfuse trace (API v2)      |
-| `langfuse_export_status` | exporter health: queue, drops, failures, checkpoints       |
+| Tool                     | Purpose                                                  |
+| ------------------------ | -------------------------------------------------------- |
+| `worker_spawn`           | create or enqueue a worker and return `workerId` quickly |
+| `worker_list`            | compact roster without transcripts                       |
+| `worker_status`          | state, capabilities, and open requests                   |
+| `worker_result`          | final result, or state if still active                   |
+| `worker_activity`        | bounded local events; enters context only when requested |
+| `worker_steer`           | send an additional instruction to the ACP session        |
+| `worker_cancel`          | cancel the current turn                                  |
+| `worker_respond`         | answer an open permission or elicitation                 |
+| `worker_set_mode`        | switch a live worker's permission mode (control plane)   |
+| `worker_trace`           | bounded summary of the worker Langfuse trace (API v2)    |
+| `langfuse_export_status` | exporter health: queue, drops, failures, checkpoints     |
 
 A bundled Pi skill (`supervise-agy-worker`) teaches the supervisor the operational discipline out of the box: self-contained prompts, valid model ids, no sleep-polling, steering semantics, and when to use each tool.
 
@@ -65,6 +65,12 @@ A bundled Pi skill (`supervise-agy-worker`) teaches the supervisor the operation
 For development from source: Node.js `>=22.19.0` and pnpm 10.x.
 
 ## Load the extension in Pi
+
+```bash
+pi install npm:@efrence/pi-agy-supervisor    # from npm — all projects
+```
+
+From a source checkout instead:
 
 ```bash
 pi install ./packages/pi-extension -l    # project-local (this repo, requires trust approval)
@@ -115,22 +121,22 @@ With negative or missing evidence:
 
 ## Documentation
 
-| Document                                                           | Topic                                                      |
-| ------------------------------------------------------------------ | ---------------------------------------------------------- |
-| [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md) | daily practical guide: commands, keys, flow, caveats       |
-| [`docs/configuration.md`](docs/configuration.md)                   | supported configuration and endpoint examples   |
-| [`docs/architecture.md`](docs/architecture.md)                     | overall architecture and control/data flow                 |
+| Document                                                           | Topic                                                         |
+| ------------------------------------------------------------------ | ------------------------------------------------------------- |
+| [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md) | daily practical guide: commands, keys, flow, caveats          |
+| [`docs/configuration.md`](docs/configuration.md)                   | supported configuration and endpoint examples                 |
+| [`docs/architecture.md`](docs/architecture.md)                     | overall architecture and control/data flow                    |
 | [`docs/domain-driven-design.md`](docs/domain-driven-design.md)     | bounded contexts, aggregates, layers, and ubiquitous language |
-| [`docs/antigravity-acp.md`](docs/antigravity-acp.md)               | ACP, lifecycle, auth, models, and limitations              |
-| [`docs/worker-lifecycle.md`](docs/worker-lifecycle.md)             | states, steering, cancellation, permissions, and questions |
-| [`docs/persistence-recovery.md`](docs/persistence-recovery.md)     | JSONL journal, snapshots, replay, and reconciliation       |
-| [`docs/pi-extension.md`](docs/pi-extension.md)                     | tools, notifications, context isolation, and use in Pi     |
-| [`docs/workspaces.md`](docs/workspaces.md)                         | directory policy and git worktrees                         |
-| [`docs/security.md`](docs/security.md)                             | secrets, redaction, permissions, workspaces, and risks     |
-| [`docs/capability-matrix.md`](docs/capability-matrix.md)           | supported and unverified capabilities, with evidence       |
-| [`docs/validation.md`](docs/validation.md)                         | commands, test strategy, and probes                        |
-| [`docs/troubleshooting.md`](docs/troubleshooting.md)               | diagnosis of common errors                                 |
-| [`docs/langfuse-roadmap.md`](docs/langfuse-roadmap.md)             | Langfuse integration design (implemented via OTLP)         |
+| [`docs/antigravity-acp.md`](docs/antigravity-acp.md)               | ACP, lifecycle, auth, models, and limitations                 |
+| [`docs/worker-lifecycle.md`](docs/worker-lifecycle.md)             | states, steering, cancellation, permissions, and questions    |
+| [`docs/persistence-recovery.md`](docs/persistence-recovery.md)     | JSONL journal, snapshots, replay, and reconciliation          |
+| [`docs/pi-extension.md`](docs/pi-extension.md)                     | tools, notifications, context isolation, and use in Pi        |
+| [`docs/workspaces.md`](docs/workspaces.md)                         | directory policy and git worktrees                            |
+| [`docs/security.md`](docs/security.md)                             | secrets, redaction, permissions, workspaces, and risks        |
+| [`docs/capability-matrix.md`](docs/capability-matrix.md)           | supported and unverified capabilities, with evidence          |
+| [`docs/validation.md`](docs/validation.md)                         | commands, test strategy, and probes                           |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md)               | diagnosis of common errors                                    |
+| [`docs/langfuse-roadmap.md`](docs/langfuse-roadmap.md)             | Langfuse integration design (implemented via OTLP)            |
 
 ## License
 

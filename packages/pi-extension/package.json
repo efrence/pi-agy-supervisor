@@ -1,20 +1,42 @@
 {
-  "name": "pi-agy-acp-supervisor",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@efrence/pi-agy-supervisor",
+  "version": "0.1.0",
+  "description": "Supervise Antigravity (agy) workers from Pi — spawn, steer, approve and trace independent ACP coding agents from a live TUI roster",
+  "keywords": [
+    "acp",
+    "agents",
+    "antigravity",
+    "pi-extension",
+    "pi-package"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/efrence/pi-agy-acp-supervisor"
+  },
+  "files": [
+    "src",
+    "skills",
+    "vendor"
+  ],
   "type": "module",
   "types": "./src/index.ts",
   "exports": {
     ".": "./dist/index.mjs",
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "vp pack",
     "test": "vp test",
-    "check": "vp check"
+    "check": "vp check",
+    "prepack": "../../scripts/sync-vendor.sh"
   },
   "dependencies": {
-    "@pi-agy-fusion/core": "workspace:*"
+    "@agentclientprotocol/sdk": "2.12.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "1.7.0",

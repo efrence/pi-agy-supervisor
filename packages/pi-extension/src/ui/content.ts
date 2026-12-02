@@ -1,4 +1,4 @@
-import type { WorkerEvent } from "@pi-agy-fusion/core";
+import type { WorkerEvent } from "../../vendor/core.mjs";
 import { capPayload } from "./format.js";
 
 export type ContentRole =

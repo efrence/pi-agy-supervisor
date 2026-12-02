@@ -16,7 +16,7 @@ import {
   type SpawnWorkerInput,
   type WorkerEvent,
   type WorkerRecord,
-} from "@pi-agy-fusion/core";
+} from "../vendor/core.mjs";
 import { Type } from "typebox";
 import { RosterOverlay, RosterWidget, type RosterPick } from "./ui/roster.js";
 import { WorkerViewer, type ViewerTheme } from "./ui/worker-viewer.js";

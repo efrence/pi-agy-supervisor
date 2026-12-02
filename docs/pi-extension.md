@@ -34,22 +34,22 @@ Enqueues a worker and returns immediately.
 
 Main parameters:
 
-| Field                                | Type                        | Description                                                                                                       |
-| ------------------------------------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `prompt`                             | string, required            | initial worker instruction                                                                                        |
-| `title`                              | string                      | human-readable label                                                                                              |
-| `taskId`                             | string                      | business identity; generated if omitted                                                                           |
-| `parentTaskId`                       | string                      | delegation relationship                                                                                           |
+| Field                                | Type                        | Description                                                                                                               |
+| ------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `prompt`                             | string, required            | initial worker instruction                                                                                                |
+| `title`                              | string                      | human-readable label                                                                                                      |
+| `taskId`                             | string                      | business identity; generated if omitted                                                                                   |
+| `parentTaskId`                       | string                      | delegation relationship                                                                                                   |
 | `cwd`                                | string                      | initial cwd; defaults to Pi's cwd. With `existing` it is the final workspace; with `git-worktree` it is the repo fallback |
-| `repoRoot`                           | string                      | explicit repo for the worktree                                                                                    |
-| `workspacePolicy`                    | `git-worktree` / `existing` | default `git-worktree`                                                                                            |
-| `baseRef`                            | string                      | default `HEAD`                                                                                                    |
-| `model`                              | string                      | exact selector visible in ACP config options; if omitted, `agy`'s default is used                                 |
-| `command`                            | string                      | Antigravity executable; default `agy`                                                                             |
-| `settings`                           | object                      | isolated, non-secret settings                                                                                     |
-| `geminiDir`                          | string                      | existing, already prepared Gemini dir                                                                             |
-| `geminiBaseUrl`                      | string                      | Gemini-compatible root endpoint for this worker                                                                   |
-| `upstreamProvider` / `upstreamModel` | string                      | non-operational, non-secret metadata                                                                              |
+| `repoRoot`                           | string                      | explicit repo for the worktree                                                                                            |
+| `workspacePolicy`                    | `git-worktree` / `existing` | default `git-worktree`                                                                                                    |
+| `baseRef`                            | string                      | default `HEAD`                                                                                                            |
+| `model`                              | string                      | exact selector visible in ACP config options; if omitted, `agy`'s default is used                                         |
+| `command`                            | string                      | Antigravity executable; default `agy`                                                                                     |
+| `settings`                           | object                      | isolated, non-secret settings                                                                                             |
+| `geminiDir`                          | string                      | existing, already prepared Gemini dir                                                                                     |
+| `geminiBaseUrl`                      | string                      | Gemini-compatible root endpoint for this worker                                                                           |
+| `upstreamProvider` / `upstreamModel` | string                      | non-operational, non-secret metadata                                                                                      |
 
 Initial result: ids, state, and a summary. It does not wait for the task to finish.
 

@@ -1,4 +1,4 @@
-import type { WorkerStatus } from "@pi-agy-fusion/core";
+import type { WorkerStatus } from "../../vendor/core.mjs";
 
 export function elapsedLabel(iso: string, now = Date.now()): string {
   const ms = now - Date.parse(iso);

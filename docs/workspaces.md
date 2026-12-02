@@ -4,10 +4,10 @@
 
 `worker_spawn` supports two policies:
 
-| Policy         | Use                                              |
-| -------------- | ------------------------------------------------ |
-| `git-worktree` | default; isolate changes in a new worktree       |
-| `existing`     | use an existing, explicit cwd                    |
+| Policy         | Use                                        |
+| -------------- | ------------------------------------------ |
+| `git-worktree` | default; isolate changes in a new worktree |
+| `existing`     | use an existing, explicit cwd              |
 
 ## Git worktree
 
@@ -81,14 +81,14 @@ That directory is not the worker's cwd; it is passed only as `--gemini-dir`.
 
 ## Edge cases
 
-| Case                                 | Behavior                                 |
-| ------------------------------------ | ---------------------------------------- |
+| Case                                    | Behavior                                    |
+| --------------------------------------- | ------------------------------------------- |
 | repo with no commits / invalid base ref | spawn/start fails before creating a runtime |
-| path already exists                  | fails without deleting                   |
-| branch already exists                | fails without reusing                    |
-| relative cwd                         | resolved to an absolute path             |
-| worker cancelled before startup      | may not have created a worktree          |
-| runtime disconnected                 | worktree is kept for inspection          |
+| path already exists                     | fails without deleting                      |
+| branch already exists                   | fails without reusing                       |
+| relative cwd                            | resolved to an absolute path                |
+| worker cancelled before startup         | may not have created a worktree             |
+| runtime disconnected                    | worktree is kept for inspection             |
 
 ## Operational recommendation
 

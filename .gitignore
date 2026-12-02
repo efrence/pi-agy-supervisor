@@ -11,3 +11,6 @@ __pycache__/
 .venv/
 .env.local
 .env*.local
+vendor/
+packages/pi-extension/README.md
+packages/pi-extension/LICENSE

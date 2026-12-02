@@ -7,15 +7,15 @@ This matrix separates live evidence from behavior that is implemented and proven
 
 ## Versions used in validation
 
-| Component                  | Version                          |
-| -------------------------- | -------------------------------- |
-| Node.js                    | 22.23.5 (`>=22.19.0` required)   |
-| Pi                         | 1.7.0                            |
-| Antigravity CLI            | 1.5.22                           |
-| `@agentclientprotocol/sdk` | 2.12.0                           |
-| Vite+ / Vite               | 1.8.0 / 8.3.8                    |
-| CLIProxyAPI                | 8.0.45                           |
-| pnpm                       | workspace 10.x                   |
+| Component                  | Version                        |
+| -------------------------- | ------------------------------ |
+| Node.js                    | 22.23.5 (`>=22.19.0` required) |
+| Pi                         | 1.7.0                          |
+| Antigravity CLI            | 1.5.22                         |
+| `@agentclientprotocol/sdk` | 2.12.0                         |
+| Vite+ / Vite               | 1.8.0 / 8.3.8                  |
+| CLIProxyAPI                | 8.0.45                         |
+| pnpm                       | workspace 10.x                 |
 
 ## Live results with `agy acp`
 
@@ -28,21 +28,21 @@ The live probe ran against the official `agy acp` server using:
 
 Credential values were not written to the journal, the repository, or the probe report.
 
-| Capability                                | Status                                              | Evidence / caveat                                                                                                                                                                                                                            |
-| ----------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ACP initialize                            | supported                                           | `protocolVersion=1`; agent `Antigravity ACP Server` 1.5.22                                                                                                                                                                                   |
-| `session/new`                             | supported                                           | session created; 3 config options advertised (`model`, `thought_level`, `mode`)                                                                                                                                                              |
-| text prompt                               | supported                                           | finished with `stopReason=end_turn`                                                                                                                                                                                                          |
-| streaming session updates                 | supported                                           | 3 update notifications in the simple probe                                                                                                                                                                                                   |
-| `session/cancel`                          | supported                                           | cancellation accepted and the prompt finished with `stopReason=cancelled`                                                                                                                                                                   |
-| `session/list`                            | supported                                           | 2 sessions returned within the probe process                                                                                                                                                                                                 |
-| model config option                       | shape supported                                     | values included `gemini-3.1-pro`, Gemini 4, and Gemini 3.x flashes                                                                                                                                                                           |
-| permission requests                       | supported                                           | live scenario probe: `write_file` raised a permission request with options; after approval, the worker continued and wrote the file (free Ernie via alias, cost $0)                                                                          |
-| elicitation/questions                     | supported                                           | live scenario probe: an elicitation request with a form schema (`oneOf` of options) was received and answered; the worker continued with the chosen option                                                                                   |
-| mid-turn steering                         | supported with queue semantics, not interruption    | live evidence: the second `session/prompt` is accepted mid-turn, but the first prompt ran to completion (counted to 1000) before the steer was processed. It does NOT interrupt in-flight generation                                          |
-| `session/resume` / `session/load`         | accepted; context continuity NOT verified           | cross-process resume accepted and `session/list` includes the session; the follow-up did not recall the original turn's codeword (`codewordRecalled=false`). Treat it as a fresh session with partial or empty history until new evidence |
-| two independent workers                   | supported on the real harness                       | same-process and two-process concurrency verified with live scenario probes                                                                                                                                                                  |
-| complex tool calling / large contexts     | unverified                                          | depends on the upstream model; ernie-5.5-flash-preview executed `write_file` correctly in probes                                                                                                                                             |
+| Capability                            | Status                                           | Evidence / caveat                                                                                                                                                                                                                         |
+| ------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ACP initialize                        | supported                                        | `protocolVersion=1`; agent `Antigravity ACP Server` 1.5.22                                                                                                                                                                                |
+| `session/new`                         | supported                                        | session created; 3 config options advertised (`model`, `thought_level`, `mode`)                                                                                                                                                           |
+| text prompt                           | supported                                        | finished with `stopReason=end_turn`                                                                                                                                                                                                       |
+| streaming session updates             | supported                                        | 3 update notifications in the simple probe                                                                                                                                                                                                |
+| `session/cancel`                      | supported                                        | cancellation accepted and the prompt finished with `stopReason=cancelled`                                                                                                                                                                 |
+| `session/list`                        | supported                                        | 2 sessions returned within the probe process                                                                                                                                                                                              |
+| model config option                   | shape supported                                  | values included `gemini-3.1-pro`, Gemini 4, and Gemini 3.x flashes                                                                                                                                                                        |
+| permission requests                   | supported                                        | live scenario probe: `write_file` raised a permission request with options; after approval, the worker continued and wrote the file (free Ernie via alias, cost $0)                                                                       |
+| elicitation/questions                 | supported                                        | live scenario probe: an elicitation request with a form schema (`oneOf` of options) was received and answered; the worker continued with the chosen option                                                                                |
+| mid-turn steering                     | supported with queue semantics, not interruption | live evidence: the second `session/prompt` is accepted mid-turn, but the first prompt ran to completion (counted to 1000) before the steer was processed. It does NOT interrupt in-flight generation                                      |
+| `session/resume` / `session/load`     | accepted; context continuity NOT verified        | cross-process resume accepted and `session/list` includes the session; the follow-up did not recall the original turn's codeword (`codewordRecalled=false`). Treat it as a fresh session with partial or empty history until new evidence |
+| two independent workers               | supported on the real harness                    | same-process and two-process concurrency verified with live scenario probes                                                                                                                                                               |
+| complex tool calling / large contexts | unverified                                       | depends on the upstream model; ernie-5.5-flash-preview executed `write_file` correctly in probes                                                                                                                                          |
 
 ## Live scenario suite (2026-12-02, phase 3)
 

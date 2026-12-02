@@ -53,26 +53,26 @@ Invariants:
 
 ## Primary event types
 
-| Event                                    | Meaning                                                  |
-| ---------------------------------------- | -------------------------------------------------------- |
-| `worker_registered`                      | aggregate created                                        |
-| `worker_status_changed`                  | explicit state transition                                |
-| `worker_patch`                           | metadata/workspace/launch/capabilities update            |
-| `acp_initialized`                        | redacted/structural initialize response                  |
-| `acp_session_started`                    | ACP session created and config options                   |
-| `acp_config_applied`                     | config option applied                                    |
-| `acp_update`                             | ACP notification persisted                               |
-| `acp_prompt_finished`                    | terminal prompt response                                 |
-| `acp_request_opened`                     | permission/elicitation opened                            |
-| `acp_request_closed`                     | resolution/cancel/invalidation                           |
-| `worker_steered` / `worker_steer_failed` | steering sent/failed                                     |
-| `worker_cancel_sent`                     | cancellation sent                                        |
-| `worker_completed`                       | `end_turn` accepted as completion                        |
-| `worker_failed`                          | terminal failure                                         |
-| `worker_cancelled`                       | terminal cancellation                                    |
-| `worker_disconnected`                    | runtime lost/unknown                                     |
-| `worker_reconciled`                      | restart reconciliation applied                           |
-| `worker_runtime_closed`                  | local cleanup finished                                   |
+| Event                                    | Meaning                                       |
+| ---------------------------------------- | --------------------------------------------- |
+| `worker_registered`                      | aggregate created                             |
+| `worker_status_changed`                  | explicit state transition                     |
+| `worker_patch`                           | metadata/workspace/launch/capabilities update |
+| `acp_initialized`                        | redacted/structural initialize response       |
+| `acp_session_started`                    | ACP session created and config options        |
+| `acp_config_applied`                     | config option applied                         |
+| `acp_update`                             | ACP notification persisted                    |
+| `acp_prompt_finished`                    | terminal prompt response                      |
+| `acp_request_opened`                     | permission/elicitation opened                 |
+| `acp_request_closed`                     | resolution/cancel/invalidation                |
+| `worker_steered` / `worker_steer_failed` | steering sent/failed                          |
+| `worker_cancel_sent`                     | cancellation sent                             |
+| `worker_completed`                       | `end_turn` accepted as completion             |
+| `worker_failed`                          | terminal failure                              |
+| `worker_cancelled`                       | terminal cancellation                         |
+| `worker_disconnected`                    | runtime lost/unknown                          |
+| `worker_reconciled`                      | restart reconciliation applied                |
+| `worker_runtime_closed`                  | local cleanup finished                        |
 
 ## Snapshot
 

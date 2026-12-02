@@ -6,8 +6,8 @@
   "scripts": {
     "check": "vp check",
     "test": "vp run -r test",
-    "build": "vp run -r build",
-    "ready": "vp check && vp run -r test && vp run -r build",
+    "build": "vp run -r build && ./scripts/sync-vendor.sh",
+    "ready": "vp check && vp run -r test && vp run -r build && ./scripts/sync-vendor.sh",
     "probe": "pnpm --filter @pi-agy-fusion/capability-probe probe",
     "probe:mock": "pnpm --filter @pi-agy-fusion/capability-probe probe:mock",
     "validate:journal": "uv run python/journal_verify.py"

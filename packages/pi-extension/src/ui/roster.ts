@@ -6,7 +6,7 @@ import {
   truncateToWidth,
   visibleWidth,
 } from "@earendil-works/pi-tui";
-import { type WorkerManager, type WorkerRecord, activeWorkerStatuses } from "@pi-agy-fusion/core";
+import { type WorkerManager, type WorkerRecord, activeWorkerStatuses } from "../../vendor/core.mjs";
 import { elapsedLabel, statusGlyph, truncatePlain } from "./format.js";
 import type { ViewerKeybindings, ViewerTheme } from "./worker-viewer.js";
 

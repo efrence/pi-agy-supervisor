@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { WorkerRecord } from "@pi-agy-fusion/core";
+import type { WorkerRecord } from "../../vendor/core.mjs";
 import { rosterVisibleWorkers } from "./roster.js";
 
 function worker(status: string, piSessionId?: string): WorkerRecord {

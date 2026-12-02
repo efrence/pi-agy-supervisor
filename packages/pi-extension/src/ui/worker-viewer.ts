@@ -9,7 +9,7 @@ import {
   visibleWidth,
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
-import type { PendingWorkerRequest, WorkerEvent, WorkerRecord } from "@pi-agy-fusion/core";
+import type { PendingWorkerRequest, WorkerEvent, WorkerRecord } from "../../vendor/core.mjs";
 import { buildContentLines, type ContentLine, type ContentRole } from "./content.js";
 import { elapsedLabel, statusGlyph } from "./format.js";
 

@@ -44,8 +44,8 @@ The supervisor decides when to use `worker_spawn`, `worker_status`, `worker_stee
 
 ### 2. Slash commands (direct visual inspection and control)
 
-| Command                  | What it does                                              |
-| ------------------------ | --------------------------------------------------------- |
+| Command                  | What it does                                             |
+| ------------------------ | -------------------------------------------------------- |
 | `/agy-workers`           | Interactive overlay with the live roster of every worker |
 | `/agy-worker <workerId>` | Opens the activity viewer directly for one worker        |
 
@@ -53,26 +53,26 @@ There is also a **persistent widget below the editor** with a compact roster sum
 
 ## Roster keys (`/agy-workers`)
 
-| Key                    | Action                              |
-| ---------------------- | ----------------------------------- |
-| `↑`/`↓` or `k`/`j`     | Move between workers                |
+| Key                    | Action                                  |
+| ---------------------- | --------------------------------------- |
+| `↑`/`↓` or `k`/`j`     | Move between workers                    |
 | `Enter`                | Open the viewer for the selected worker |
-| `q` / `Esc` / `Ctrl+C` | Close                               |
+| `q` / `Esc` / `Ctrl+C` | Close                                   |
 
 Closing the viewer returns to the roster; closing the roster exits entirely.
 
 ## Worker viewer keys
 
-| Key                                   | Action                                                                      |
-| ------------------------------------- | --------------------------------------------------------------------------- |
-| `Enter` or `s`                        | Open the steering composer; `Enter` sends the guidance                      |
-| `x`                                   | Cancel the worker                                                           |
-| `p`                                   | Answer or open the pending request (permission or question)                 |
-| `j`/`k`, arrows, `PageUp`/`PageDown`  | Scroll (scrolling up freezes auto-follow; returning to the bottom resumes it) |
-| `g` / `G` (or `Home`/`End`)           | Jump to the start / the end                                                |
-| `Enter` on a request option           | Approve or choose that option                                               |
-| `d` on a request                      | Decline or cancel the request                                               |
-| `q` / `Esc`                           | Close the viewer                                                            |
+| Key                                  | Action                                                                        |
+| ------------------------------------ | ----------------------------------------------------------------------------- |
+| `Enter` or `s`                       | Open the steering composer; `Enter` sends the guidance                        |
+| `x`                                  | Cancel the worker                                                             |
+| `p`                                  | Answer or open the pending request (permission or question)                   |
+| `j`/`k`, arrows, `PageUp`/`PageDown` | Scroll (scrolling up freezes auto-follow; returning to the bottom resumes it) |
+| `g` / `G` (or `Home`/`End`)          | Jump to the start / the end                                                   |
+| `Enter` on a request option          | Approve or choose that option                                                 |
+| `d` on a request                     | Decline or cancel the request                                                 |
+| `q` / `Esc`                          | Close the viewer                                                              |
 
 ## A complete typical flow
 
@@ -98,10 +98,10 @@ The package includes the `supervise-agy-worker` skill (`skills/supervise-agy-wor
 
 `agy` processes inherit pi's environment. So you do not have to export `GEMINI_API_KEY` in every shell, the extension reads dotenv-style env files and applies them as defaults to **every** worker:
 
-| File                            | Scope                                      |
-| ------------------------------- | ------------------------------------------ |
-| `~/.pi-agy-fusion/env`          | Machine-global, every project              |
-| `<proyecto>/.pi-agy-fusion/env` | That project only (takes precedence)       |
+| File                            | Scope                                |
+| ------------------------------- | ------------------------------------ |
+| `~/.pi-agy-fusion/env`          | Machine-global, every project        |
+| `<proyecto>/.pi-agy-fusion/env` | That project only (takes precedence) |
 
 Format is `KEY=VALUE`, one pair per line, `#` for comments. Typical example with CLIProxy:
 
@@ -137,9 +137,9 @@ With export enabled:
 
 ## Quick troubleshooting
 
-| Symptom                                   | Likely cause                                                                                                                                                              |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Symptom                                        | Likely cause                                                                                                                                                              |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/agy-workers` does not appear in autocomplete | The extension is not installed for this directory (project-local vs global), the `pi` field is missing from package.json, or the project has not been approved as trusted |
-| worker_* tools missing                    | Same as above; verify with `> qué tools worker_* tienes?`                                                                                                                 |
-| Worker does not start / model error       | The model id is not one of agy's 8 fixed ids, or the alias does not route in CLIProxy — see [`troubleshooting.md`](troubleshooting.md)                                    |
-| `worker_trace` says "export disabled"     | `PI_AGY_LANGFUSE_ENABLED=true` or the keys are missing from pi's environment                                                                                              |
+| worker_* tools missing                         | Same as above; verify with `> qué tools worker_* tienes?`                                                                                                                 |
+| Worker does not start / model error            | The model id is not one of agy's 8 fixed ids, or the alias does not route in CLIProxy — see [`troubleshooting.md`](troubleshooting.md)                                    |
+| `worker_trace` says "export disabled"          | `PI_AGY_LANGFUSE_ENABLED=true` or the keys are missing from pi's environment                                                                                              |

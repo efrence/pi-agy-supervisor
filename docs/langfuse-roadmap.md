@@ -51,17 +51,17 @@ Rules:
 
 ## Proposed mapping
 
-| Local concept          | Langfuse concept                     |
-| ---------------------- | ------------------------------------ |
+| Local concept          | Langfuse concept                                 |
+| ---------------------- | ------------------------------------------------ |
 | worker                 | trace or root span, depending on the final model |
-| initial prompt         | trace input                          |
-| ACP session            | session id/metadata                  |
-| `session/update`       | observation/event, depending on semantics |
-| permission/elicitation | human-in-the-loop event              |
-| steering               | additional input/event               |
-| completion             | final output/status                  |
-| error                  | error/status metadata                |
-| upstream metadata      | metadata, never a secret             |
+| initial prompt         | trace input                                      |
+| ACP session            | session id/metadata                              |
+| `session/update`       | observation/event, depending on semantics        |
+| permission/elicitation | human-in-the-loop event                          |
+| steering               | additional input/event                           |
+| completion             | final output/status                              |
+| error                  | error/status metadata                            |
+| upstream metadata      | metadata, never a secret                         |
 
 The exact proposal requires reviewing the current Langfuse API/SDK before implementation.
 

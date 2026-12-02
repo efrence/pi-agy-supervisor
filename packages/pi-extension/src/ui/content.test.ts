@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { WorkerEvent } from "@pi-agy-fusion/core";
+import type { WorkerEvent } from "../../vendor/core.mjs";
 import { buildContentLines } from "./content.js";
 import { elapsedLabel, statusGlyph, truncatePlain } from "./format.js";
 
