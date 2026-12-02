@@ -20,10 +20,30 @@ export interface RosterWidgetOptions {
   setWidget: (id: string, lines: string[] | undefined) => void;
   /** "auto" shows when active workers exist; "always" pins it; "never" hides it. */
   mode?: () => "auto" | "always" | "never";
+  /** Current pi session id — terminal workers from other sessions are hidden. */
+  sessionId?: () => string | undefined;
 }
 
-export function rosterLines(manager: WorkerManager, width = 72): string[] {
-  const workers = manager.listWorkers();
+const terminalStatuses: ReadonlySet<string> = new Set(["completed", "failed", "cancelled"]);
+
+/** Roster visibility rule: workers that may still represent live or anomalous
+ * processes (active states plus disconnected) are always shown — they are
+ * actionable regardless of which session spawned them. Terminal workers are
+ * historical noise once their supervising session ends, so they are shown
+ * only while their own pi session is the current one. With no session context
+ * (tests, scripts) nothing is filtered out. */
+export function rosterVisibleWorkers(
+  workers: WorkerRecord[],
+  currentSessionId?: string,
+): WorkerRecord[] {
+  if (!currentSessionId) return workers;
+  return workers.filter(
+    (worker) => !terminalStatuses.has(worker.status) || worker.piSessionId === currentSessionId,
+  );
+}
+
+export function rosterLines(manager: WorkerManager, width = 72, sessionId?: string): string[] {
+  const workers = rosterVisibleWorkers(manager.listWorkers(), sessionId);
   const active = workers.filter((worker) => activeWorkerStatuses.has(worker.status));
   const now = Date.now();
   const rows: string[] = [];
@@ -102,7 +122,10 @@ export class RosterWidget {
       return;
     }
     this.visible = true;
-    this.options.setWidget(WIDGET_ID, rosterLines(this.options.manager));
+    this.options.setWidget(
+      WIDGET_ID,
+      rosterLines(this.options.manager, 72, this.options.sessionId?.()),
+    );
   }
 
   private hide(): void {
@@ -135,6 +158,7 @@ export class RosterOverlay implements Component {
     private readonly keybindings: ViewerKeybindings | undefined,
     private readonly manager: WorkerManager,
     private readonly done: (result: RosterPick | undefined) => void,
+    private readonly sessionId?: () => string | undefined,
   ) {
     this.unsubscribe = manager.onEvent(() => {
       if (!this.closed) this.tui.requestRender();
@@ -146,7 +170,7 @@ export class RosterOverlay implements Component {
   }
 
   private workers(): WorkerRecord[] {
-    return this.manager.listWorkers();
+    return rosterVisibleWorkers(this.manager.listWorkers(), this.sessionId?.());
   }
 
   invalidate(): void {}

@@ -297,6 +297,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
     state.rosterWidget?.dispose();
     state.rosterWidget = new RosterWidget({
       manager,
+      sessionId: () => state.ctx?.sessionManager.getSessionId?.(),
       setWidget: (id, lines) => {
         try {
           ctx.ui.setWidget(id, lines);
@@ -768,7 +769,9 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
       for (;;) {
         const pick = await ctx.ui.custom<RosterPick | undefined>(
           (tui, theme, keybindings, done) =>
-            new RosterOverlay(tui, asViewerTheme(theme), keybindings, manager, done),
+            new RosterOverlay(tui, asViewerTheme(theme), keybindings, manager, done, () =>
+              ctx.sessionManager.getSessionId?.(),
+            ),
           { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: "60%" } },
         );
         if (!pick || pick.action === "close") return;
