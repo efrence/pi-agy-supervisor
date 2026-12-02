@@ -28,6 +28,7 @@ interface RuntimeState {
   unsubscribe?: () => void;
   ctx?: ExtensionContext;
   inactivityTimer?: ReturnType<typeof setInterval>;
+  heartbeatTimer?: ReturnType<typeof setInterval>;
   rosterWidget?: RosterWidget;
   exporter?: LangfuseExporter;
 }
@@ -255,6 +256,47 @@ function boundedEvents(events: unknown[], limit: number): unknown[] {
   return events.slice(-Math.max(1, Math.min(limit, 100)));
 }
 
+/**
+ * Supervisor heartbeat: while any worker is active, wake the supervisor at a
+ * low cadence with a compact roster summary. This is scheduler-driven (pi's
+ * timer), not model-driven polling: each wake is one small turn in which the
+ * supervisor decides whether to report progress, steer, or stay quiet.
+ * Interval is configurable via PI_AGY_HEARTBEAT_MS (default 4 minutes);
+ * set to 0 to disable.
+ */
+function startHeartbeat(_ctx: ExtensionContext): void {
+  if (state.heartbeatTimer) return;
+  const rawInterval = Number.parseInt(process.env.PI_AGY_HEARTBEAT_MS ?? "", 10);
+  const intervalMs = Number.isFinite(rawInterval) ? rawInterval : 4 * 60 * 1000;
+  if (intervalMs <= 0) return;
+  state.heartbeatTimer = setInterval(() => {
+    const manager = state.manager;
+    if (!manager) return;
+    const active = manager.listWorkers({ activeOnly: true });
+    if (active.length === 0) return;
+    const lines = active
+      .map((worker) => {
+        const ageMs = Date.now() - Date.parse(worker.lastActivityAt);
+        const minutes = Number.isFinite(ageMs) ? Math.max(0, Math.round(ageMs / 60000)) : 0;
+        return `<worker id="${worker.workerId}" status="${worker.status}" minutes_active="${minutes}">${escapeXml((worker.title ?? worker.prompt.slice(0, 80)).trim())}</worker>`;
+      })
+      .join("\n");
+    try {
+      piRef.sendMessage(
+        {
+          customType: "pi-agy-worker-notification",
+          content: `<worker-notification>\n<type>heartbeat</type>\n<active_workers>${active.length}</active_workers>\n${lines}\n<next_action>Active workers still running. Inspect with worker_status only if useful; report meaningful progress or act on problems, otherwise end your turn quietly without messaging the user.</next_action>\n</worker-notification>`,
+          display: false,
+        },
+        { triggerTurn: true, deliverAs: "nextTurn" },
+      );
+    } catch {
+      // Hosts without custom-message scheduling simply skip heartbeats.
+    }
+  }, intervalMs);
+  state.heartbeatTimer.unref?.();
+}
+
 function startInactivityMonitor(ctx: ExtensionContext): void {
   if (state.inactivityTimer) return;
   const thresholdMs = 5 * 60 * 1000;
@@ -295,6 +337,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
     state.ctx = ctx;
     const manager = await ensureManager(ctx);
     startInactivityMonitor(ctx);
+    startHeartbeat(ctx);
     state.rosterWidget?.dispose();
     state.rosterWidget = new RosterWidget({
       manager,
