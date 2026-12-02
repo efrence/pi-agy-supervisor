@@ -1,6 +1,6 @@
 # pi-agy-acp-supervisor
 
-**Run a fleet of independent coding workers from inside [Pi](https://github.com/earendil-works/pi).** pi-agy-fusion turns your Pi session into a supervisor that delegates implementation work to Antigravity harness workers (`agy acp`) over the Agent Client Protocol — then watches them live, answers their permission requests, steers them mid-flight, and wakes itself up the moment any of them needs attention.
+**Run a fleet of independent coding workers from inside [Pi](https://github.com/earendil-works/pi).** @efrence/pi-agy-supervisor turns your Pi session into a supervisor that delegates implementation work to Antigravity harness workers (`agy acp`) over the Agent Client Protocol — then watches them live, answers their permission requests, steers them mid-flight, and wakes itself up the moment any of them needs attention.
 
 You keep talking to Pi. The workers do the long-running work in isolated processes and workspaces. Nothing they do ever floods your supervisor's context — you see exactly what you ask for, when you ask for it.
 
