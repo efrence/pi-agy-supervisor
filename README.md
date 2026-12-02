@@ -1,4 +1,4 @@
-# pi-agy-fusion
+# pi-agy-acp-supervisor
 
 **Run a fleet of independent coding workers from inside [Pi](https://github.com/earendil-works/pi).** pi-agy-fusion turns your Pi session into a supervisor that delegates implementation work to Antigravity harness workers (`agy acp`) over the Agent Client Protocol — then watches them live, answers their permission requests, steers them mid-flight, and wakes itself up the moment any of them needs attention.
 
@@ -21,6 +21,20 @@ You keep talking to Pi. The workers do the long-running work in isolated process
 | `/agy-worker <workerId>` | opens a worker's activity viewer          |
 
 A persistent widget under the editor summarizes the roster. In the viewer: steering composer (`s`), cancellation (`x`), permission and question actions (`p`, `Enter` approves, `d` declines), scroll with freeze (`j`/`k`, `g`/`G`). Full key and flow guide in [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md).
+
+## How it works
+
+Five ideas carry the architecture:
+
+1. **Pi is the supervisor.** The primary model lives in Pi and receives only compact notifications or details it explicitly requests.
+2. **Antigravity remains the worker runtime.** We do not reimplement its agent loop, tools, permissions, or authentication.
+3. **The local journal is the operational source of truth.** Append-only JSONL per project; Langfuse is history and telemetry, never the live control path.
+4. **Detailed activity never enters the supervisor context automatically.** `worker_activity` is explicit, paginated, and bounded.
+5. **No hidden mutation of the user environment.** Worker settings are materialized per worker; worktrees are created deterministically and never auto-deleted.
+
+The monorepo is organized with explicit domain-driven design — bounded contexts, aggregates, and layered adapters are documented in [`docs/domain-driven-design.md`](docs/domain-driven-design.md) and [`docs/architecture.md`](docs/architecture.md). Persistence and reconciliation internals live in [`docs/persistence-recovery.md`](docs/persistence-recovery.md).
+
+Langfuse export is OTLP/HTTP (`/api/public/otel/v1/traces`) because Langfuse Cloud retired the v3 ingestion API on 2026-11-16; it is disabled by default — activation in [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md).
 
 ## Basic supervisor usage
 
@@ -98,20 +112,6 @@ With negative or missing evidence:
 
 - **no reliable context continuity after cross-process `session/resume`** — resume is accepted, but the worker does not recall the original turn; treat it as a fresh session;
 - complex tool calling and large-context behavior depend on the upstream model behind each alias.
-
-## How it works
-
-Five ideas carry the architecture:
-
-1. **Pi is the supervisor.** The primary model lives in Pi and receives only compact notifications or details it explicitly requests.
-2. **Antigravity remains the worker runtime.** We do not reimplement its agent loop, tools, permissions, or authentication.
-3. **The local journal is the operational source of truth.** Append-only JSONL per project; Langfuse is history and telemetry, never the live control path.
-4. **Detailed activity never enters the supervisor context automatically.** `worker_activity` is explicit, paginated, and bounded.
-5. **No hidden mutation of the user environment.** Worker settings are materialized per worker; worktrees are created deterministically and never auto-deleted.
-
-The monorepo is organized with explicit domain-driven design — bounded contexts, aggregates, and layered adapters are documented in [`docs/domain-driven-design.md`](docs/domain-driven-design.md) and [`docs/architecture.md`](docs/architecture.md). Persistence and reconciliation internals live in [`docs/persistence-recovery.md`](docs/persistence-recovery.md).
-
-Langfuse export is OTLP/HTTP (`/api/public/otel/v1/traces`) because Langfuse Cloud retired the v3 ingestion API on 2026-11-16; it is disabled by default — activation in [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md).
 
 ## Documentation
 

@@ -1,5 +1,5 @@
 {
-  "name": "@pi-agy-fusion/pi-extension",
+  "name": "pi-agy-acp-supervisor",
   "version": "0.0.0",
   "private": true,
   "type": "module",
