@@ -50,6 +50,21 @@ error messages.
 - Do not steer instructions like "switch to accept-edits"; the worker cannot
   change its own mode from inside the prompt.
 
+## Never sleep-poll — you WILL be woken
+
+Never use `sleep`, polling loops, or repeated `worker_status` checks to wait
+for a worker. That blocks your turn, burns tokens, and is unnecessary: after
+you delegate, end your turn immediately. The harness guarantees wakeups:
+
+- terminal events: completed, failed, cancelled, disconnected — immediate
+- permission/input requests — immediate
+- meaningful progress (plans, tool calls) — throttled to about once per 90s
+- a heartbeat backstop fires every few minutes while any worker is active
+
+Each wake arrives as a worker-notification message at the start of a fresh
+turn. If a wake shows nothing actionable, end that turn quietly. The correct
+supervision loop is: delegate, end turn, respond to wakes — never wait.
+
 ## Steering is a queue, not an interruption
 
 Verified against the real harness: `worker_steer` is accepted mid-turn but only processed when the current turn finishes. Write steer text accordingly — frame it as guidance for the NEXT decision point ("when you finish the current step, prefer X"), not as an immediate stop. For true interruption use `worker_cancel`, then steer.
