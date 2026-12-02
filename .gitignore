@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.vite/
+*.log
+.DS_Store
+.pi-agy-fusion/
+tmp/
+.pytest_cache/
+__pycache__/
+.venv/
