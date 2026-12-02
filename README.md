@@ -2,9 +2,9 @@
 
 Supervisor en [Pi](https://github.com/earendil-works/pi) que delega trabajo de implementación a workers independientes ejecutados por el harness oficial de Antigravity mediante `agy acp` y el Agent Client Protocol (ACP).
 
-El objetivo de las fases 0–2 es establecer una base operativa correcta: identidad estable de workers, control de sesiones ACP, journal local recuperable, permisos/preguntas accionables, steering, cancelación, aislamiento de workspaces y una matriz de capacidades verificada. Langfuse queda fuera de este corte; la integración asíncrona es fase posterior.
+Las fases 0–4 están implementadas: base operativa (identidad estable, control de sesiones ACP, journal recuperable, permisos/preguntas accionables, steering, cancelación, workspaces aislados), UI en vivo dentro de Pi (roster, visor de actividad, composer de steering) y exportación OTLP a Langfuse validada contra cloud real. La matriz de capacidades registra evidencia de probes contra el harness real.
 
-> Estado: prototipo funcional validado localmente. No todos los comportamientos dependientes de modelo/harness están verificados todavía; ver [`docs/capability-matrix.md`](docs/capability-matrix.md).
+> Estado: validado con harness real y exportación Langfuse end-to-end contra cloud. Los comportamientos dependientes de modelo/harness tienen evidencia registrada en [`docs/capability-matrix.md`](docs/capability-matrix.md) — léela antes de asumir semántica de steering o resume.
 
 ## Principios arquitectónicos
 
@@ -32,9 +32,11 @@ packages/
         acp/                 # adapter ACP + proceso agy + simulador de protocolo
         persistence/         # WorkerStore, JSONL journal y snapshots
         workspace/           # adapter git-worktree
+        langfuse/            # exporter OTLP: cola acotada, backoff, checkpoints, redacción
       shared/                # shared kernel pequeño: ids, tiempo, errores, JSON seguro
   pi-extension/
     src/index.ts             # interfaz supervisora: tools Pi, comandos y notificaciones
+    src/ui/                  # roster widget/overlay, visor de worker, content builder
   capability-probe/
     src/                     # interfaz de validación de capacidades reales/mocks
 python/                      # utilidades independientes de validación de journal
@@ -101,31 +103,35 @@ uv run python/journal_verify.py tests/fixtures/events.jsonl
 Desde la raíz del repo, después de `pnpm build`:
 
 ```bash
-pi -e ./packages/pi-extension/src/index.ts
+pi install ./packages/pi-extension -l    # project-local (este repo, requiere aprobar confianza)
+pi install ./packages/pi-extension       # global (todos los proyectos)
 ```
 
-También puede instalarse como fuente de extensión si prefieres la gestión de Pi:
+Notas operativas:
 
-```bash
-pi install ./packages/pi-extension -l
-```
+- El `package.json` de la extensión declara `"pi": { "extensions": ["./src/index.ts"] }`; sin ese campo pi ignora el paquete silenciosamente.
+- `.pi/settings.json` del repo ya viene cableado — al abrir pi dentro del repo y aprobar la confianza, la extensión carga sola.
+- `/reload` recarga la extensión tras editar código.
+- Verificación rápida dentro de pi: `> qué tools worker_* tienes disponibles?` debería listar nueve.
 
-Pi necesita su propio provider configurado para el supervisor. Esa configuración es independiente de la autenticación/modelo de los workers Antigravity.
+Pi necesita su propio provider configurado para el supervisor (independiente de la auth de los workers). Para usar CLIProxyAPI como provider del supervisor — protocolo Anthropic directo en `:8317`, sin daemon intermedio — ver [`docs/configuration.md`](docs/configuration.md).
 
 ## Uso básico del supervisor
 
 Herramientas expuestas al modelo de Pi:
 
-| Tool              | Propósito                                                  |
-| ----------------- | ---------------------------------------------------------- |
-| `worker_spawn`    | crear/encolar worker y devolver `workerId` rápidamente     |
-| `worker_list`     | roster compacto sin transcripts                            |
-| `worker_status`   | estado, capabilities y requests abiertos                   |
-| `worker_result`   | resultado final o estado si sigue activo                   |
-| `worker_activity` | eventos locales acotados; entra explícitamente al contexto |
-| `worker_steer`    | enviar instrucción adicional a la sesión ACP               |
-| `worker_cancel`   | cancelar turno actual                                      |
-| `worker_respond`  | responder permission/elicitation abierto                   |
+| Tool                     | Propósito                                                  |
+| ------------------------ | ---------------------------------------------------------- |
+| `worker_spawn`           | crear/encolar worker y devolver `workerId` rápidamente     |
+| `worker_list`            | roster compacto sin transcripts                            |
+| `worker_status`          | estado, capabilities y requests abiertos                   |
+| `worker_result`          | resultado final o estado si sigue activo                   |
+| `worker_activity`        | eventos locales acotados; entra explícitamente al contexto |
+| `worker_steer`           | enviar instrucción adicional a la sesión ACP               |
+| `worker_cancel`          | cancelar turno actual                                      |
+| `worker_respond`         | responder permission/elicitation abierto                   |
+| `worker_trace`           | resumen acotado del trace Langfuse del worker (API v2)     |
+| `langfuse_export_status` | salud del exporter: cola, drops, fallos, checkpoints       |
 
 Ejemplo de llamada conceptual a `worker_spawn`:
 
@@ -145,6 +151,15 @@ Ejemplo de llamada conceptual a `worker_spawn`:
 
 `upstreamProvider` y `upstreamModel` son metadata no secreta para observabilidad/capabilities; no cambian el enrutamiento. El enrutamiento real lo determina el endpoint Gemini-compatible y la configuración externa/proxy.
 
+## UI en vivo dentro de Pi
+
+| Comando                  | Qué hace                                  |
+| ------------------------ | ----------------------------------------- |
+| `/agy-workers`           | overlay interactivo con el roster en vivo |
+| `/agy-worker <workerId>` | abre el visor de actividad de un worker   |
+
+Widget persistente bajo el editor con el resumen del roster. En el visor: composer de steering (`s`), cancelación (`x`), acciones de permiso/pregunta (`p`, `Enter` aprueba, `d` rechaza), scroll con freeze (`j`/`k`, `g`/`G`). Guía completa de teclas y flujo en [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md).
+
 ## Autenticación y endpoints
 
 La arquitectura no inventa un modo especial para proxies. Usa el comportamiento oficial de `agy`:
@@ -154,7 +169,19 @@ La arquitectura no inventa un modo especial para proxies. Usa el comportamiento 
 - endpoint Gemini-compatible mediante `GOOGLE_GEMINI_BASE_URL`;
 - Application Default Credentials si el entorno está configurado.
 
-Para CLIProxyAPI/OpenRouter:
+Para CLIProxyAPI/OpenRouter hay dos caminos (el primero no requiere exports en cada shell):
+
+**Env file (recomendado)** — la extensión lee archivos dotenv y los aplica como defaults a todos los workers:
+
+```
+# ~/.pi-agy-fusion/env  (chmod 600, nunca commitear)
+GEMINI_API_KEY=<access-key-local-de-cliproxy>
+GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317
+```
+
+También `<proyecto>/.pi-agy-fusion/env` como override por proyecto. Variables ya exportadas en shell ganan sobre el archivo; los valores nunca se journalizan.
+
+**Exports de shell (alternativo)**:
 
 ```bash
 export GEMINI_API_KEY="<access-key-local-de-cliproxy>"
@@ -167,37 +194,45 @@ No añadas `/v1beta` al base URL.
 
 Detalles en [`docs/configuration.md`](docs/configuration.md) y [`docs/antigravity-acp.md`](docs/antigravity-acp.md).
 
+## Modelos de workers: ids fijos y aliases
+
+`agy acp` acepta únicamente 8 ids fijos vía `session/set_config_option` (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.8/3.7/3.6-flash`, `gemini-3.1-pro`) — están hardcodeados en el binario de Antigravity y no se pueden expandir. Son solo etiquetas: el modelo real que ejecuta cada una lo decide el alias correspondiente en CLIProxyAPI. El supervisor selecciona la etiqueta por worker con el parámetro `model` de `worker_spawn`.
+
+Caveat verificado: en CLIProxyAPI `alias` **reemplaza** el nombre público del entry — un upstream usado tanto por workers (alias) como por clientes directos (nombre real) necesita entries duplicados. Detalles en [`docs/configuration.md`](docs/configuration.md).
+
 ## Documentación
 
-| Documento                                                      | Tema                                                       |
-| -------------------------------------------------------------- | ---------------------------------------------------------- |
-| [`docs/domain-driven-design.md`](docs/domain-driven-design.md) | bounded contexts, agregados, capas y lenguaje ubicuo       |
-| [`docs/architecture.md`](docs/architecture.md)                 | arquitectura integral y flujo de control/datos             |
-| [`docs/antigravity-acp.md`](docs/antigravity-acp.md)           | ACP, lifecycle, auth, modelos y limitaciones               |
-| [`docs/worker-lifecycle.md`](docs/worker-lifecycle.md)         | estados, steering, cancelación, permisos y preguntas       |
-| [`docs/persistence-recovery.md`](docs/persistence-recovery.md) | journal JSONL, snapshots, replay y reconciliación          |
-| [`docs/pi-extension.md`](docs/pi-extension.md)                 | tools, notificaciones, aislamiento de contexto y uso en Pi |
-| [`docs/workspaces.md`](docs/workspaces.md)                     | política de directorios y git worktrees                    |
-| [`docs/configuration.md`](docs/configuration.md)               | configuración soportada y ejemplos CLIProxy/OpenRouter     |
-| [`docs/security.md`](docs/security.md)                         | secretos, redacción, permisos, workspaces y riesgos        |
-| [`docs/capability-matrix.md`](docs/capability-matrix.md)       | capacidades soportadas/no verificadas con evidencia        |
-| [`docs/validation.md`](docs/validation.md)                     | comandos, estrategia de tests y probes                     |
-| [`docs/troubleshooting.md`](docs/troubleshooting.md)           | diagnóstico de errores comunes                             |
-| [`docs/langfuse-roadmap.md`](docs/langfuse-roadmap.md)         | diseño pendiente de exportación histórica asíncrona        |
+| Documento                                                          | Tema                                                       |
+| ------------------------------------------------------------------ | ---------------------------------------------------------- |
+| [`docs/domain-driven-design.md`](docs/domain-driven-design.md)     | bounded contexts, agregados, capas y lenguaje ubicuo       |
+| [`docs/architecture.md`](docs/architecture.md)                     | arquitectura integral y flujo de control/datos             |
+| [`docs/antigravity-acp.md`](docs/antigravity-acp.md)               | ACP, lifecycle, auth, modelos y limitaciones               |
+| [`docs/worker-lifecycle.md`](docs/worker-lifecycle.md)             | estados, steering, cancelación, permisos y preguntas       |
+| [`docs/persistence-recovery.md`](docs/persistence-recovery.md)     | journal JSONL, snapshots, replay y reconciliación          |
+| [`docs/pi-extension.md`](docs/pi-extension.md)                     | tools, notificaciones, aislamiento de contexto y uso en Pi |
+| [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md) | guía práctica diaria: comandos, teclas, flujo, caveats     |
+| [`docs/workspaces.md`](docs/workspaces.md)                         | política de directorios y git worktrees                    |
+| [`docs/configuration.md`](docs/configuration.md)                   | configuración soportada y ejemplos CLIProxy/OpenRouter     |
+| [`docs/security.md`](docs/security.md)                             | secretos, redacción, permisos, workspaces y riesgos        |
+| [`docs/capability-matrix.md`](docs/capability-matrix.md)           | capacidades soportadas/no verificadas con evidencia        |
+| [`docs/validation.md`](docs/validation.md)                         | comandos, estrategia de tests y probes                     |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md)               | diagnóstico de errores comunes                             |
+| [`docs/langfuse-roadmap.md`](docs/langfuse-roadmap.md)             | diseño de la integración Langfuse (implementada vía OTLP)  |
 
 ## Limitaciones actuales
 
-No exponemos como confiables capacidades que aún no se han verificado contra el harness real:
+Verificado contra harness real (evidencia en [`docs/capability-matrix.md`](docs/capability-matrix.md)):
 
-- `session/resume` / `session/load` y continuación después de cerrar proceso;
-- steering real en turnos largos;
-- preguntas/elicitation reales;
-- permisos reales en todos los modos;
-- concurrencia real multiworker;
-- tool calling complejo, contextos grandes y diferencias por upstream model.
+- permisos y elicitation fluyen end-to-end con modelo real;
+- steering se acepta mid-turn pero con **semántica de cola** — no interrumpe la generación en curso;
+- concurrencia multiworker same-process y cross-process.
 
-El simulador valida el comportamiento de nuestro manager ante esos eventos; eso no equivale a probar que Antigravity o el modelo upstream siempre los emite.
+No verificado o con evidencia negativa:
+
+- **continuidad de contexto tras `session/resume` cross-process** — el resume es aceptado pero el worker no recordó el contenido del turno original en probes; trátalo como sesión fresca hasta nueva evidencia;
+- tool calling complejo, contextos grandes y diferencias por upstream model — depende del modelo rutado por cada alias;
+- la UI overlay compila y tiene tests de contenido, pero conviene ejercitarla en una sesión TUI real antes de depender de ella.
 
 ## Estado del repositorio
 
-Este proyecto aún no depende de Langfuse para control operativo. La exportación histórica se añadirá después siguiendo [`docs/langfuse-roadmap.md`](docs/langfuse-roadmap.md).
+Langfuse está implementado como telemetría asíncrona (fase 4) y **nunca** participa en el control operativo: el journal local sigue siendo la fuente de verdad. El export es OTLP/HTTP (`/api/public/otel/v1/traces`) porque Langfuse Cloud retiró la API v3 de ingestion el 2026-11-16; validado end-to-end contra cloud real. Deshabilitado por default — activación en [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md#langfuse-opcional).

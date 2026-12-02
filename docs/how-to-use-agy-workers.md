@@ -94,9 +94,9 @@ Al cerrar el visor se vuelve al roster; al cerrar el roster se sale del todo.
 
 Los procesos `agy` heredan el entorno de pi. Para no tener que exportar `GEMINI_API_KEY` en cada shell, la extensión lee archivos de env estilo dotenv y los aplica como defaults a **todos** los workers:
 
-| Archivo | Alcance |
-|---|---|
-| `~/.pi-agy-fusion/env` | machine-global, todos los proyectos |
+| Archivo                         | Alcance                               |
+| ------------------------------- | ------------------------------------- |
+| `~/.pi-agy-fusion/env`          | machine-global, todos los proyectos   |
 | `<proyecto>/.pi-agy-fusion/env` | solo ese proyecto (tiene precedencia) |
 
 Formato `KEY=VALUE`, un par por línea, `#` comentarios. Ejemplo típico con CLIProxy:
