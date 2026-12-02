@@ -180,6 +180,8 @@ async function ensureManager(ctx: ExtensionContext): Promise<WorkerManager> {
 
 let piRef: ExtensionAPI;
 const notified = new Set<string>();
+/** Per-worker timestamp of the last activity-progress wake; throttles event-driven wakeups. */
+const progressWakeAt = new Map<string, number>();
 
 async function notifyImportant(
   pi: ExtensionAPI,
@@ -188,17 +190,32 @@ async function notifyImportant(
   type: string,
   data: unknown,
 ): Promise<void> {
-  if (
-    !ctx ||
-    ![
-      "worker_completed",
-      "worker_failed",
-      "worker_cancelled",
-      "acp_request_opened",
-      "worker_disconnected",
-    ].includes(type)
-  )
-    return;
+  const immediateTypes = [
+    "worker_completed",
+    "worker_failed",
+    "worker_cancelled",
+    "acp_request_opened",
+    "worker_disconnected",
+    "worker_started",
+  ];
+  if (!ctx || (!immediateTypes.includes(type) && type !== "acp_update")) return;
+
+  // Event-driven progress wakeups: acp_update fires per stream chunk, far too
+  // often to wake on directly. Meaningful session updates (plans, tool calls)
+  // wake the supervisor at most once per throttle window per worker — the
+  // worker "doing something" then wakes the supervisor within seconds instead
+  // of the heartbeat interval, while token cost stays bounded.
+  if (type === "acp_update") {
+    const sessionUpdate =
+      typeof data === "object" && data !== null && "update" in data
+        ? (data as { update?: { sessionUpdate?: string } }).update?.sessionUpdate
+        : undefined;
+    if (sessionUpdate !== "plan" && sessionUpdate !== "tool_call") return;
+    const throttleMs = Number.parseInt(process.env.PI_AGY_PROGRESS_THROTTLE_MS ?? "", 10) || 90_000;
+    const lastWake = progressWakeAt.get(workerId) ?? 0;
+    if (Date.now() - lastWake < throttleMs) return;
+    progressWakeAt.set(workerId, Date.now());
+  }
   const key = notificationDedupeKey(workerId, type, data);
   if (notified.has(key)) return;
   notified.add(key);
@@ -219,6 +236,8 @@ async function notifyImportant(
       `Antigravity worker ${label} is waiting: ${request?.summary ?? "request"}`,
       "warning",
     );
+  } else if (type === "acp_update") {
+    message = `<worker-notification>\n<type>progress</type>\n<worker_id>${workerId}</worker_id>\n<label>${escapeXml(label)}</label>\n<next_action>The worker is actively producing plans or tool calls. Inspect briefly with worker_status only if useful; act on problems, otherwise end your turn quietly without messaging the user.</next_action>\n</worker-notification>`;
   } else {
     const status = type.replace("worker_", "");
     message = `<worker-notification>\n<type>${status}</type>\n<worker_id>${workerId}</worker_id>\n<label>${escapeXml(label)}</label>\n<next_action>Use worker_result for the final outcome or worker_activity for bounded details.</next_action>\n</worker-notification>`;
