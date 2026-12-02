@@ -9,7 +9,6 @@
 > - **El traceId ya no es el workerId literal** — es el hex derivado. El tool `worker_trace` hace la conversión internamente.
 > - El mapping `langfuse.observation.type=event` funciona: los steer/requests aparecen como EVENTs en la vista de Langfuse (verificado en cloud).
 
-
 ## Estado actual
 
 Langfuse no forma parte de las fases 0–2 implementadas. Esta omisión es deliberada: el control en vivo debe depender del journal local y del runtime ACP, no de un servicio externo de telemetría.

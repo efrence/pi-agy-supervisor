@@ -173,4 +173,3 @@ Cobertura existente verificada en la suite:
 - journal integrity: `uv run python/journal_verify.py` sobre events.jsonl.
 
 Ejercicio pendiente honesto: kill -9 de un proceso agy real mid-turn con export activo, verificando que reconcile marca disconnected y el root span exporta con status ERROR. Los mecanismos individuales están probados; el ejercicio integrado queda como validación manual recomendada antes de uso intensivo.
-
