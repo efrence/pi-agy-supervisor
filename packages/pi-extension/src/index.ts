@@ -1,3 +1,4 @@
+import { notificationDedupeKey } from "./notify-dedupe.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
@@ -197,7 +198,7 @@ async function notifyImportant(
     ].includes(type)
   )
     return;
-  const key = `${workerId}:${type}:${JSON.stringify(data).slice(0, 160)}`;
+  const key = notificationDedupeKey(workerId, type, data);
   if (notified.has(key)) return;
   notified.add(key);
   const manager = state.manager;
