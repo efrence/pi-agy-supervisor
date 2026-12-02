@@ -413,7 +413,14 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
             model: params.model,
             geminiDir: params.geminiDir,
             geminiBaseUrl: params.geminiBaseUrl,
-            settings: params.settings,
+            // modelProvider: "gemini" is required for agy to use the
+            // gemini-compatible endpoint at all — without it session/new fails
+            // with "Authentication required" even when the API key is present.
+            // Explicit caller settings always win.
+            settings: {
+              modelProvider: "gemini",
+              ...(params.settings as Record<string, unknown> | undefined),
+            },
             env: workerEnvFileDefaults(ctx),
             upstream:
               params.upstreamProvider || params.upstreamModel

@@ -90,6 +90,10 @@ Al cerrar el visor se vuelve al roster; al cerrar el roster se sale del todo.
 - **Permisos y elicitation sí fluyen end-to-end** con modelo real (verificado con upstream gratuito).
 - **El modelo del worker** se selecciona entre los 8 ids fijos que acepta `agy acp` (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.x-flash`, `gemini-3.1-pro`). El routing real lo deciden los aliases de CLIProxyAPI — ver [`configuration.md`](configuration.md). Hoy `gemini-4-neon` → `baidu/ernie-5.5-flash-preview:free` (costo $0).
 
+## Skill del supervisor
+
+El paquete incluye el skill `agy-workers` (`skills/agy-workers/SKILL.md`) que pi carga automáticamente con la extensión. Le enseña al modelo supervisor el conocimiento operativo que no cabe en descripciones de tools: los 8 ids de modelo válidos (y por qué los nombres upstream no sirven), prompts autocontenidos, disciplina de monitoreo sin polling, semántica de cola del steering, y la obligación de responder permisos pronto. Si el supervisor comete errores de uso (modelos inválidos, settings faltantes), revisa primero que el skill esté cargado.
+
 ## Credenciales de workers (env file)
 
 Los procesos `agy` heredan el entorno de pi. Para no tener que exportar `GEMINI_API_KEY` en cada shell, la extensión lee archivos de env estilo dotenv y los aplica como defaults a **todos** los workers:
