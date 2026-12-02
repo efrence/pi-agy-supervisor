@@ -160,9 +160,9 @@ No mantenemos una lista hardcoded como verdad. El harness anuncia config options
 En CLIProxyAPI, un entry con `alias` deja de responder por su `name` real: el alias **reemplaza** el nombre público en el catálogo y en el routing. Si el mismo upstream lo usan tanto workers agy (por el alias) como pi/otros clientes (por el nombre real), hay que **duplicar el entry**:
 
 ```yaml
-        - name: "particle-ai/particle-1"
-          alias: "gemini-4-neon"      # lo ven los workers agy
-        - name: "particle-ai/particle-1"   # lo ven pi y demás clientes
+- name: "particle-ai/particle-1"
+  alias: "gemini-4-neon" # lo ven los workers agy
+- name: "particle-ai/particle-1" # lo ven pi y demás clientes
 ```
 
 Además: el hot-reload no se dispara editando el archivo real si el proceso se inició con el symlink de homebrew (`/opt/homebrew/etc/cliproxyapi.conf`); aplicar cambios puede requerir `brew services restart cliproxyapi` (verificado 2026-12-02).

@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   defineTool,
@@ -83,6 +85,43 @@ function formatWorker(worker: WorkerRecord): string {
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** Parse a dotenv-style file: KEY=VALUE lines, optional quotes, `#` comments.
+ * Values are never logged or journaled — they are worker credentials. */
+function parseEnvFile(filePath: string): Record<string, string> {
+  if (!existsSync(filePath)) return {};
+  const out: Record<string, string> = {};
+  for (const rawLine of readFileSync(filePath, "utf8").split("\n")) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+    if (!match) continue;
+    let value = match[2].trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    out[match[1]] = value;
+  }
+  return out;
+}
+
+/** Default environment applied to every spawned worker. Resolution order,
+ * lowest to highest priority: machine-global env file, project env file,
+ * process env (inherited by the manager), explicit per-spawn launch.env.
+ * The file fills gaps only: anything already present in pi's own environment
+ * (e.g. exported in the shell) always wins over file values. */
+function workerEnvFileDefaults(ctx: ExtensionContext): Record<string, string> {
+  const globalFile = parseEnvFile(path.join(os.homedir(), ".pi-agy-fusion", "env"));
+  const projectFile = parseEnvFile(path.join(ctx.cwd, ".pi-agy-fusion", "env"));
+  const merged = { ...globalFile, ...projectFile };
+  for (const key of Object.keys(merged)) {
+    if (process.env[key] !== undefined) delete merged[key];
+  }
+  return merged;
 }
 
 function langfuseConfigFromEnv(): {
@@ -375,6 +414,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
             geminiDir: params.geminiDir,
             geminiBaseUrl: params.geminiBaseUrl,
             settings: params.settings,
+            env: workerEnvFileDefaults(ctx),
             upstream:
               params.upstreamProvider || params.upstreamModel
                 ? { provider: params.upstreamProvider, model: params.upstreamModel }

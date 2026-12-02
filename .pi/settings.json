@@ -1,5 +1,3 @@
 {
-  "packages": [
-    "../packages/pi-extension"
-  ]
+  "packages": ["../packages/pi-extension"]
 }

@@ -44,35 +44,35 @@ El supervisor decide cuándo usar `worker_spawn`, `worker_status`, `worker_steer
 
 ### 2. Comandos slash (inspección y control visual directo)
 
-| Comando | Qué hace |
-|---|---|
-| `/agy-workers` | Overlay interactivo con el roster en vivo de todos los workers |
-| `/agy-worker <workerId>` | Abre el visor de actividad directamente para un worker |
+| Comando                  | Qué hace                                                       |
+| ------------------------ | -------------------------------------------------------------- |
+| `/agy-workers`           | Overlay interactivo con el roster en vivo de todos los workers |
+| `/agy-worker <workerId>` | Abre el visor de actividad directamente para un worker         |
 
 Además hay un **widget persistente bajo el editor** con el resumen compacto del roster (estado, actividad reciente, elapsed) — visible sin abrir nada.
 
 ## Teclas del roster (`/agy-workers`)
 
-| Tecla | Acción |
-|---|---|
-| `↑`/`↓` o `k`/`j` | Moverse entre workers |
-| `Enter` | Abrir el visor del worker seleccionado |
-| `q` / `Esc` / `Ctrl+C` | Cerrar |
+| Tecla                  | Acción                                 |
+| ---------------------- | -------------------------------------- |
+| `↑`/`↓` o `k`/`j`      | Moverse entre workers                  |
+| `Enter`                | Abrir el visor del worker seleccionado |
+| `q` / `Esc` / `Ctrl+C` | Cerrar                                 |
 
 Al cerrar el visor se vuelve al roster; al cerrar el roster se sale del todo.
 
 ## Teclas del visor de worker
 
-| Tecla | Acción |
-|---|---|
-| `Enter` o `s` | Abrir el composer de steering; `Enter` envía la guía |
-| `x` | Cancelar el worker |
-| `p` | Responder/abrir el request pendiente (permiso o pregunta) |
+| Tecla                                 | Acción                                                            |
+| ------------------------------------- | ----------------------------------------------------------------- |
+| `Enter` o `s`                         | Abrir el composer de steering; `Enter` envía la guía              |
+| `x`                                   | Cancelar el worker                                                |
+| `p`                                   | Responder/abrir el request pendiente (permiso o pregunta)         |
 | `j`/`k`, flechas, `PageUp`/`PageDown` | Scroll (subir congela el auto-follow; volver al fondo lo reanuda) |
-| `g` / `G` (o `Home`/`End`) | Ir al inicio / al final |
-| `Enter` sobre opción de request | Aprobar/elegir esa opción |
-| `d` sobre request | Rechazar/cancelar el request |
-| `q` / `Esc` | Cerrar el visor |
+| `g` / `G` (o `Home`/`End`)            | Ir al inicio / al final                                           |
+| `Enter` sobre opción de request       | Aprobar/elegir esa opción                                         |
+| `d` sobre request                     | Rechazar/cancelar el request                                      |
+| `q` / `Esc`                           | Cerrar el visor                                                   |
 
 ## Flujo típico completo
 
@@ -89,6 +89,29 @@ Al cerrar el visor se vuelve al roster; al cerrar el roster se sale del todo.
 - **Resume cross-process no restaura contexto confiablemente.** Tras un restart del proceso agy, no asumir que el worker recuerda el turno previo; el journal local de `.pi-agy-fusion/` es la fuente de verdad para reconstruir estado.
 - **Permisos y elicitation sí fluyen end-to-end** con modelo real (verificado con upstream gratuito).
 - **El modelo del worker** se selecciona entre los 8 ids fijos que acepta `agy acp` (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.x-flash`, `gemini-3.1-pro`). El routing real lo deciden los aliases de CLIProxyAPI — ver [`configuration.md`](configuration.md). Hoy `gemini-4-neon` → `baidu/ernie-5.5-flash-preview:free` (costo $0).
+
+## Credenciales de workers (env file)
+
+Los procesos `agy` heredan el entorno de pi. Para no tener que exportar `GEMINI_API_KEY` en cada shell, la extensión lee archivos de env estilo dotenv y los aplica como defaults a **todos** los workers:
+
+| Archivo | Alcance |
+|---|---|
+| `~/.pi-agy-fusion/env` | machine-global, todos los proyectos |
+| `<proyecto>/.pi-agy-fusion/env` | solo ese proyecto (tiene precedencia) |
+
+Formato `KEY=VALUE`, un par por línea, `#` comentarios. Ejemplo típico con CLIProxy:
+
+```
+GEMINI_API_KEY=<access-key-de-cliproxy>
+GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317
+```
+
+Reglas:
+
+- **chmod 600, nunca commitear** — el proyecto `.pi-agy-fusion/` ya está gitignored.
+- Los valores del archivo solo llenan huecos: una variable ya presente en el entorno de pi (exportada en shell) **gana** sobre el archivo.
+- Los valores nunca se journalizan — el journal registra únicamente los nombres de las keys.
+- Sin estas credenciales el worker falla en spawn con `Authentication required` (verificado).
 
 ## Langfuse (opcional)
 
@@ -110,9 +133,9 @@ Con export activo:
 
 ## Troubleshooting rápido
 
-| Síntoma | Causa probable |
-|---|---|
+| Síntoma                                   | Causa probable                                                                                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `/agy-workers` no aparece en autocomplete | La extensión no está instalada para este directorio (project-local vs global), o falta el campo `pi` en package.json, o el proyecto no está aprobado como confiado |
-| Tools worker_* ausentes | Igual que arriba; verificar con `> qué tools worker_* tienes?` |
-| Worker no arranca / error de modelo | El id de modelo no es uno de los 8 fijos de agy, o el alias no rutea en CLIProxy — ver [`troubleshooting.md`](troubleshooting.md) |
-| `worker_trace` dice "export disabled" | Falta `PI_AGY_LANGFUSE_ENABLED=true` o las keys en el entorno de pi |
+| Tools worker_* ausentes                   | Igual que arriba; verificar con `> qué tools worker_* tienes?`                                                                                                     |
+| Worker no arranca / error de modelo       | El id de modelo no es uno de los 8 fijos de agy, o el alias no rutea en CLIProxy — ver [`troubleshooting.md`](troubleshooting.md)                                  |
+| `worker_trace` dice "export disabled"     | Falta `PI_AGY_LANGFUSE_ENABLED=true` o las keys en el entorno de pi                                                                                                |
