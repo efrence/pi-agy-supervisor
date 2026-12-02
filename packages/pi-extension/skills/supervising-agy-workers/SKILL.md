@@ -1,5 +1,5 @@
 ---
-name: agy-workers
+name: supervising-agy-workers
 description: How to delegate implementation work to Antigravity (agy acp) workers — correct worker_spawn usage, valid model ids, steering/permission semantics, and monitoring discipline. Load before spawning or steering workers; applies whenever the worker_* tools are available.
 ---
 
