@@ -121,6 +121,8 @@ export interface AgyLaunchOptions {
   args?: string[];
   agent?: string;
   model?: string;
+  /** ACP session mode config value (e.g. an accept-edits mode), applied before the first prompt. */
+  mode?: string;
   sandbox?: boolean;
   dangerouslySkipPermissions?: boolean;
   processPerSession?: boolean;
@@ -139,6 +141,7 @@ export interface WorkerLaunchMetadata {
   command: string;
   args: string[];
   model?: string;
+  mode?: string;
   envPassthrough: string[];
   envKeys: string[];
   settingsKeys: string[];

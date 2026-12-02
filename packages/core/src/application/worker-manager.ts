@@ -36,6 +36,7 @@ interface WorkerRuntime {
   runtimeId: string;
   client?: AcpWorkerClient;
   acpSessionId?: string;
+  configOptions?: acp.SessionConfigOption[];
   cancelRequested: boolean;
   completing: boolean;
   outputText: string;
@@ -321,32 +322,20 @@ export class WorkerManager {
         response: session,
       });
 
-      if (worker.launch.model) {
-        const option = session.configOptions?.find(
-          (item) => item.category === "model" || item.id === "model",
-        );
-        if (!option)
-          throw new Error(
-            `requested model ${worker.launch.model}, but the ACP agent did not advertise a model config option`,
+      runtime.configOptions = session.configOptions ?? undefined;
+      for (const [category, requested] of [
+        ["model", worker.launch.model],
+        ["mode", worker.launch.mode],
+      ] as const) {
+        if (requested)
+          await this.applySessionConfigOption(
+            workerId,
+            client,
+            session.sessionId,
+            session.configOptions ?? undefined,
+            category,
+            requested,
           );
-        const values = option.type === "select" ? flattenConfigValues(option.options) : [];
-        if (values.length > 0 && !values.includes(worker.launch.model)) {
-          throw new Error(
-            `requested model ${worker.launch.model} is not one of the advertised ACP values: ${values.join(", ")}`,
-          );
-        }
-        if (option.type !== "boolean") {
-          const configured = await client.setConfigOption({
-            sessionId: session.sessionId,
-            configId: option.id,
-            value: worker.launch.model,
-          });
-          await this.store.recordEvent(workerId, "acp_config_applied", {
-            configId: option.id,
-            value: worker.launch.model,
-            response: configured,
-          });
-        }
       }
 
       const promptPromise = client.prompt(session.sessionId, worker.prompt);
@@ -537,6 +526,61 @@ export class WorkerManager {
     await this.store.markDisconnected(runtime.workerId, "ACP connection closed unexpectedly");
   }
 
+  /** Validate and apply a session config option over the ACP control plane. */
+  private async applySessionConfigOption(
+    workerId: string,
+    client: AcpWorkerClient,
+    acpSessionId: string,
+    configOptions: acp.SessionConfigOption[] | undefined,
+    category: string,
+    value: string,
+  ): Promise<void> {
+    const option = configOptions?.find(
+      (item) => item.category === category || item.id === category,
+    );
+    if (!option)
+      throw new Error(
+        `requested ${category} ${value}, but the ACP agent did not advertise a ${category} config option`,
+      );
+    const values = option.type === "select" ? flattenConfigValues(option.options) : [];
+    if (values.length > 0 && !values.includes(value)) {
+      throw new Error(
+        `requested ${category} ${value} is not one of the advertised ACP values: ${values.join(", ")}`,
+      );
+    }
+    if (option.type === "boolean") return;
+    const configured = await client.setConfigOption({
+      sessionId: acpSessionId,
+      configId: option.id,
+      value,
+    });
+    await this.store.recordEvent(workerId, "acp_config_applied", {
+      configId: option.id,
+      value,
+      response: configured,
+    });
+  }
+
+  /**
+   * Change the session permission mode on a live worker. This travels over the
+   * ACP control plane (session/set_config_option), not the prompt queue, so it
+   * applies without waiting for the current turn — including while the worker
+   * is blocked on a permission request.
+   */
+  async setSessionMode(workerId: string, mode: string): Promise<void> {
+    const runtime = this.runtimes.get(workerId);
+    if (!runtime?.client || !runtime.acpSessionId)
+      throw new Error(`worker ${workerId} has no live ACP session in this supervisor process`);
+    await this.applySessionConfigOption(
+      workerId,
+      runtime.client,
+      runtime.acpSessionId,
+      runtime.configOptions,
+      "mode",
+      mode,
+    );
+  }
+
   private async failWorker(workerId: string, error: unknown): Promise<void> {
     const info = errorInfo(error);
     await this.store
@@ -608,6 +652,7 @@ function normalizeLaunch(input: AgyLaunchOptions = {}): WorkerLaunchMetadata {
     command,
     args,
     model: input.model,
+    mode: input.mode,
     envPassthrough: [...new Set(envPassthrough)],
     envKeys: Object.keys(input.env ?? {}).sort(),
     settingsKeys: Object.keys(input.settings ?? {}).sort(),

@@ -366,6 +366,12 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
             description: "Harness-visible model selector passed to agy, if supported.",
           }),
         ),
+        mode: Type.Optional(
+          Type.String({
+            description:
+              "ACP session mode config value applied before the first prompt (e.g. an accept-edits style mode advertised by agy). Use for trusted autonomous tasks to avoid per-tool permission round-trips. Validated against the values agy advertises.",
+          }),
+        ),
         command: Type.Optional(
           Type.String({ description: "Antigravity executable command. Default agy." }),
         ),
@@ -413,6 +419,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
           launch: {
             command: params.command,
             model: params.model,
+            mode: params.mode,
             geminiDir: params.geminiDir,
             geminiBaseUrl: params.geminiBaseUrl,
             // modelProvider: "gemini" is required for agy to use the
@@ -434,6 +441,35 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
         return text(
           `Worker queued or started.\n${formatWorker(worker)}\n\nUse worker_status, worker_result, or bounded worker_activity with this workerId.`,
           compactWorker(worker),
+        );
+      },
+    }),
+  );
+
+  pi.registerTool(
+    defineTool({
+      name: "worker_set_mode",
+      label: "Set Worker Session Mode",
+      description:
+        "Change the permission mode of a live worker session (e.g. to an accept-edits style mode advertised by agy). This uses the ACP control plane (session/set_config_option), not the prompt queue: it applies immediately without waiting for the current turn, even while the worker is blocked on a permission request.",
+      promptSnippet: "Change a worker's permission mode without interrupting it",
+      promptGuidelines: [
+        "Prefer worker_set_mode over steering when the goal is to reduce permission round-trips; steering queues behind the current turn, mode changes do not.",
+        "Check the worker's acp_session_started journal event or error messages for the exact mode values agy advertises before retrying with a corrected value.",
+      ],
+      parameters: Type.Object({
+        worker_id: Type.String({ description: "Worker identifier." }),
+        mode: Type.String({
+          description:
+            "Mode value to apply; must be one of the values agy advertises for the mode config option.",
+        }),
+      }),
+      async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+        const manager = await ensureManager(ctx);
+        await manager.setSessionMode(params.worker_id, params.mode);
+        return text(
+          `Mode change applied to ${params.worker_id}: ${params.mode}. Control-plane change; no prompt was queued.`,
+          { workerId: params.worker_id, mode: params.mode },
         );
       },
     }),

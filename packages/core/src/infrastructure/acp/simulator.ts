@@ -89,6 +89,17 @@ export function createSimulatedAcpAgent(scenario: SimulatedAcpScenario = {}): Si
             currentValue: "sim-model",
             options: [{ value: "sim-model", name: "Simulated model" }],
           },
+          {
+            id: "mode",
+            name: "Mode",
+            category: "mode",
+            type: "select",
+            currentValue: "default",
+            options: [
+              { value: "default", name: "Default" },
+              { value: "accept-edits", name: "Accept edits" },
+            ],
+          },
         ],
       };
     })

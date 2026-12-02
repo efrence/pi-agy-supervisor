@@ -33,6 +33,23 @@ After spawning you get a `workerId` — that is ALL you know. Do not claim the w
 
 Workers run asynchronously. Tell the user the worker is launched and continue with other work or end your turn — do not sleep-poll in a loop. You will be notified when the worker completes, fails, or needs input.
 
+## Permission modes (control plane, not steering)
+
+Workers that need many tool calls otherwise burn most of their wall-clock time
+blocked on permission round-trips through your turn latency. Agy advertises a
+`mode` config option (e.g. an accept-edits style mode) whose exact values are
+listed in the worker's `acp_session_started` journal event or in validation
+error messages.
+
+- For trusted autonomous tasks, pass `mode` directly to `worker_spawn` — it is
+  validated and applied before the first prompt, so there is no queueing risk.
+- For a worker already running (even one blocked on a permission request right
+  now), use `worker_set_mode`. It travels over `session/set_config_option` —
+  the ACP control plane — so it applies immediately. It does NOT queue behind
+  the current turn the way steering does, and it does not interrupt generation.
+- Do not steer instructions like "switch to accept-edits"; the worker cannot
+  change its own mode from inside the prompt.
+
 ## Steering is a queue, not an interruption
 
 Verified against the real harness: `worker_steer` is accepted mid-turn but only processed when the current turn finishes. Write steer text accordingly — frame it as guidance for the NEXT decision point ("when you finish the current step, prefer X"), not as an immediate stop. For true interruption use `worker_cancel`, then steer.
