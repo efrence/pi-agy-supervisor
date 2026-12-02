@@ -59,20 +59,20 @@ pi install ./packages/pi-extension       # global (all projects)
 
 The repo `.pi/settings.json` is already wired — open Pi inside the repo, approve trust, and the extension loads on its own. Use `/reload` after code edits. Quick check inside Pi: `> what worker_* tools do you have available?`
 
-To point Pi itself at a CLIProxyAPI endpoint (direct Anthropic protocol, no intermediate daemon), see [`docs/configuration.md`](docs/configuration.md).
+Pi also needs its own provider configured for the supervisor model, independent of worker auth — see [`docs/configuration.md`](docs/configuration.md) for endpoint examples.
 
 ## Authentication and endpoints
 
 Workers authenticate through official `agy` mechanisms — nothing custom:
 
 - Google/Gemini Enterprise login, Gemini API key, Application Default Credentials;
-- or a Gemini-compatible endpoint via `GOOGLE_GEMINI_BASE_URL` (e.g. CLIProxyAPI/OpenRouter).
+- or any Gemini-compatible endpoint via `GOOGLE_GEMINI_BASE_URL`.
 
 For endpoint setups, the extension reads dotenv files so you never export keys per shell:
 
 ```
 # ~/.pi-agy-fusion/env  (chmod 600, never commit)
-GEMINI_API_KEY=<your-cliproxy-access-key>
+GEMINI_API_KEY=<your-api-key>
 GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317
 ```
 
@@ -80,11 +80,11 @@ GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:8317
 
 Details in [`docs/configuration.md`](docs/configuration.md) and [`docs/antigravity-acp.md`](docs/antigravity-acp.md).
 
-## Worker models: fixed ids and aliases
+## Worker models: fixed ids
 
-`agy acp` accepts only 8 fixed ids via `session/set_config_option` (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.8/3.7/3.6-flash`, `gemini-3.1-pro`) — hardcoded in the Antigravity binary. They are labels only: the real model behind each one is decided by the matching alias in your proxy. Pick the label per worker with `worker_spawn`'s `model` parameter.
+`agy acp` accepts only 8 fixed model ids (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.8/3.7/3.6-flash`, `gemini-3.1-pro`) — they are hardcoded in the Antigravity binary and cannot be extended. Treat them as labels rather than specific models: what actually executes behind each label depends on the Gemini-compatible endpoint `agy` is pointed at and how that endpoint resolves model names. The supervisor picks the label per worker with `worker_spawn`'s `model` parameter; omit it to use the harness default.
 
-Verified caveat: in CLIProxyAPI, `alias` **replaces** the entry's public name — an upstream used both by workers (alias) and direct clients (real name) needs duplicate entries. Details in [`docs/configuration.md`](docs/configuration.md).
+If you place a proxy in front of your model providers, verify how it handles aliased or unknown model names before relying on them — behavior varies, and some proxies replace a model's public name when an alias is configured. [`docs/configuration.md`](docs/configuration.md) has configuration examples.
 
 ## Known limitations
 
@@ -118,7 +118,7 @@ Langfuse export is OTLP/HTTP (`/api/public/otel/v1/traces`) because Langfuse Clo
 | Document                                                           | Topic                                                      |
 | ------------------------------------------------------------------ | ---------------------------------------------------------- |
 | [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md) | daily practical guide: commands, keys, flow, caveats       |
-| [`docs/configuration.md`](docs/configuration.md)                   | supported configuration and CLIProxy/OpenRouter examples   |
+| [`docs/configuration.md`](docs/configuration.md)                   | supported configuration and endpoint examples   |
 | [`docs/architecture.md`](docs/architecture.md)                     | overall architecture and control/data flow                 |
 | [`docs/domain-driven-design.md`](docs/domain-driven-design.md)     | bounded contexts, aggregates, layers, and ubiquitous language |
 | [`docs/antigravity-acp.md`](docs/antigravity-acp.md)               | ACP, lifecycle, auth, models, and limitations              |
