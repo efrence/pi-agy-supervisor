@@ -49,7 +49,17 @@ The supervisor decides when to use `worker_spawn`, `worker_status`, `worker_stee
 | `/agy-workers`           | Interactive overlay with the live roster of every worker |
 | `/agy-worker <workerId>` | Opens the activity viewer directly for one worker        |
 
+These two are always available. When this is the only supervisor plugin loaded, two short aliases are also registered: `/workers` and `/worker <workerId>`. They behave exactly like the names above. If another supervisor plugin is installed, it owns the short aliases and this extension keeps only `/agy-workers` and `/agy-worker` — see [Coexisting with other supervisors](#coexisting-with-other-supervisors).
+
 There is also a **persistent widget below the editor** with a compact roster summary (state, recent activity, elapsed) — visible without opening anything.
+
+## Coexisting with other supervisors
+
+More than one supervisor plugin can run in the same pi session (for example, one that drives Antigravity workers and another that drives a different harness). They stay fully independent — separate state directories, separate journals, separate classes of workers — and cooperate only through two generic contracts:
+
+- **Tool names.** Alone, this extension exposes `worker_spawn`, `worker_status`, `langfuse_export_status`, and the rest unprefixed. When another supervisor is present, the same tools are exposed as `agy_worker_spawn`, `agy_worker_status`, `agy_langfuse_export_status`, etc. The prefix guarantees no name collision regardless of plugin load order. Notifications and tool output always reference the names actually registered for this session.
+- **Roster contract `pi:worker-roster:collect:v1`.** This extension answers that event with a live worker source (list / subscribe / open), so a combined `/workers` roster hosted by either plugin includes Antigravity workers and opens each in its own viewer. `/agy-workers` and `/agy-worker` remain the permanent, backend-specific entry points.
+- **State stays separate.** This supervisor keeps its journal, snapshots, exporter checkpoints, and worktrees under `.pi-agy-supervisor/` (the Gemini directories that `agy` uses for isolation are also created there). The legacy `.pi-agy-fusion/` directory is never read, migrated, reconciled, relabeled, or written by this extension, because it may hold records and live sessions belonging to a different supervisor. The existing global and project env files are exceptions, and only as read-only configuration for worker credentials.
 
 ## Roster keys (`/agy-workers`)
 
@@ -86,7 +96,7 @@ Closing the viewer returns to the roster; closing the roster exits entirely.
 ## Caveats verified against the real harness
 
 - **Steering is a queue, not an interrupt.** A steer is accepted mid-turn but processed only when the current turn ends; it does not cut the generation in progress (verified: the worker finished its count to the end before handling the steer).
-- **Cross-process resume does not reliably restore context.** After an agy process restart, do not assume the worker remembers the previous turn. The local journal under `.pi-agy-fusion/` is the source of truth for reconstructing state.
+- **Cross-process resume does not reliably restore context.** After an agy process restart, do not assume the worker remembers the previous turn. The local journal under `.pi-agy-supervisor/` is the source of truth for reconstructing state. (Historical journals from another supervisor may live under `.pi-agy-fusion/`; this extension leaves them untouched.)
 - **Permissions and elicitation do flow end to end** with a real model (verified against the free upstream).
 - **The worker model** is chosen from the 8 fixed ids that `agy acp` accepts (`gemini-4-neon`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.x-flash`, `gemini-3.1-pro`). Actual routing is decided by CLIProxyAPI aliases — see [`configuration.md`](configuration.md). Today `gemini-4-neon` → `baidu/ernie-5.5-flash-preview:free` (cost $0).
 
@@ -98,10 +108,10 @@ The package includes the `supervise-agy-worker` skill (`skills/supervise-agy-wor
 
 `agy` processes inherit pi's environment. So you do not have to export `GEMINI_API_KEY` in every shell, the extension reads dotenv-style env files and applies them as defaults to **every** worker:
 
-| File                            | Scope                                |
-| ------------------------------- | ------------------------------------ |
-| `~/.pi-agy-fusion/env`          | Machine-global, every project        |
-| `<proyecto>/.pi-agy-fusion/env` | That project only (takes precedence) |
+| File                           | Scope                   |
+| ------------------------------ | ----------------------- |
+| `~/.pi-agy-fusion/env`         | Machine-global defaults |
+| `<project>/.pi-agy-fusion/env` | Per-project overrides   |
 
 Format is `KEY=VALUE`, one pair per line, `#` for comments. Typical example with CLIProxy:
 

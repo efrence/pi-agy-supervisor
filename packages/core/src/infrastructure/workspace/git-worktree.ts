@@ -8,6 +8,10 @@ import type { WorkerWorkspace } from "../../domain/worker/types.js";
 
 const execFileAsync = promisify(execFile);
 
+/** Standalone supervisor state directory. Kept separate from the history at
+ * `.pi-agy-fusion/`, which may hold a different supervisor's worktrees. */
+const STATE_DIR_NAME = ".pi-agy-supervisor";
+
 export interface GitWorktreeOptions {
   worktreeRoot?: string;
   branchPrefix?: string;
@@ -49,7 +53,7 @@ export class GitWorktreeManager {
       this.worktreeRoot ??
       path.join(
         os.homedir(),
-        ".pi-agy-fusion",
+        STATE_DIR_NAME,
         "worktrees",
         createHash("sha256").update(topLevel).digest("hex").slice(0, 16),
       );

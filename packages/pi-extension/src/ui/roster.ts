@@ -159,6 +159,9 @@ export class RosterOverlay implements Component {
     private readonly manager: WorkerManager,
     private readonly done: (result: RosterPick | undefined) => void,
     private readonly sessionId?: () => string | undefined,
+    /** Overlay header. `/agy-workers` keeps "Antigravity workers"; the generic
+     * `/workers` alias shows "Workers" to avoid claiming a backend name. */
+    private readonly title: string = "Antigravity workers",
   ) {
     this.unsubscribe = manager.onEvent(() => {
       if (!this.closed) this.tui.requestRender();
@@ -218,7 +221,7 @@ export class RosterOverlay implements Component {
     const hrMid = row(theme.fg("dim", "─".repeat(innerW)));
 
     const workers = this.workers();
-    const lines: string[] = [hrTop, row(theme.bold("Antigravity workers")), hrMid];
+    const lines: string[] = [hrTop, row(theme.bold(this.title)), hrMid];
     if (workers.length === 0) {
       lines.push(row(theme.fg("dim", "no workers recorded")));
     }

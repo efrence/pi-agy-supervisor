@@ -20,6 +20,8 @@ You keep talking to Pi. The workers do the long-running work in isolated process
 | `/agy-workers`           | interactive overlay with the live roster |
 | `/agy-worker <workerId>` | opens a worker's activity viewer         |
 
+`/workers` includes workers published by the supervisors loaded in this Pi session; `/agy-workers` shows only this extension’s workers. When loaded beside another supervisor, this extension uses `agy_worker_*` tools. New journal state lives in `.pi-agy-supervisor/`. Existing journals in `.pi-agy-fusion/` are not imported or reconciled; its global and project `env` files still provide credential defaults.
+
 A persistent widget under the editor summarizes the roster. In the viewer: steering composer (`s`), cancellation (`x`), permission and question actions (`p`, `Enter` approves, `d` declines), scroll with freeze (`j`/`k`, `g`/`G`). Full key and flow guide in [`docs/how-to-use-agy-workers.md`](docs/how-to-use-agy-workers.md).
 
 ## How it works

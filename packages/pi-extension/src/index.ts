@@ -1,7 +1,19 @@
 import { notificationDedupeKey } from "./notify-dedupe.js";
+import {
+  AGY_WORKER_COMMAND,
+  AGY_WORKERS_COMMAND,
+  COLLECT_CHANNEL,
+  declaredCommandBaseNames,
+  detectPeerSupervisor,
+  GENERIC_WORKER_COMMAND,
+  GENERIC_WORKERS_COMMAND,
+  registeredToolName,
+  resolveToolPrefix,
+  shouldClaimAlias,
+  type ToolPrefix,
+} from "./coexistence.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   defineTool,
@@ -19,7 +31,26 @@ import {
 } from "../vendor/core.mjs";
 import { Type } from "typebox";
 import { RosterOverlay, RosterWidget, type RosterPick } from "./ui/roster.js";
+import { legacyEnvFile, resolveStateDir } from "./state-dir.js";
 import { WorkerViewer, type ViewerTheme } from "./ui/worker-viewer.js";
+
+/** Generic roster provider contract shared with peer supervisors:
+ * `pi:worker-roster:collect:v1` is emitted with a synchronous `provide`. */
+interface RosterRow {
+  workerId: string;
+  backend: string;
+  piSessionId?: string;
+  status: WorkerRecord["status"];
+  label: string;
+  lastActivityAt: string;
+  openRequests: number;
+}
+
+interface RosterProvider {
+  list(): RosterRow[];
+  subscribe(refresh: () => void): () => void;
+  open(workerId: string): Promise<void>;
+}
 
 interface RuntimeState {
   manager?: WorkerManager;
@@ -31,6 +62,10 @@ interface RuntimeState {
   heartbeatTimer?: ReturnType<typeof setInterval>;
   rosterWidget?: RosterWidget;
   exporter?: LangfuseExporter;
+  /** Resolved in the first session_start: alone -> "", coinstalled -> "agy_". */
+  toolPrefix?: ToolPrefix;
+  /** Generic `/workers` and `/worker` aliases are claimed at most once. */
+  aliasesRegistered?: boolean;
 }
 
 const state: RuntimeState = {};
@@ -42,6 +77,7 @@ function text(text: string, details?: unknown) {
 function compactWorker(worker: WorkerRecord) {
   return {
     workerId: worker.workerId,
+    backend: "agy",
     taskId: worker.taskId,
     title: worker.title,
     status: worker.status,
@@ -74,6 +110,7 @@ function formatWorker(worker: WorkerRecord): string {
   const pending = worker.pendingRequests.filter((request) => request.state === "open");
   return [
     `workerId: ${worker.workerId}`,
+    `backend: agy`,
     `status: ${worker.status}`,
     worker.title ? `title: ${worker.title}` : undefined,
     `workspace: ${worker.workspace.path}`,
@@ -112,14 +149,19 @@ function parseEnvFile(filePath: string): Record<string, string> {
 }
 
 /** Default environment applied to every spawned worker. Resolution order,
- * lowest to highest priority: machine-global env file, project env file,
- * process env (inherited by the manager), explicit per-spawn launch.env.
- * The file fills gaps only: anything already present in pi's own environment
- * (e.g. exported in the shell) always wins over file values. */
+ * lowest to highest priority: machine-global env file, project env file, process env
+ * (inherited by the manager), explicit per-spawn launch.env. The file fills
+ * gaps only: anything already present in pi's own environment (e.g. exported
+ * in the shell) always wins over file values.
+ *
+ * The env file is configuration, not journal state, so it intentionally stays
+ * at the legacy `~/.pi-agy-fusion/env` location. Supervisor state itself lives
+ * in the standalone `.pi-agy-supervisor/` directory. */
 function workerEnvFileDefaults(ctx: ExtensionContext): Record<string, string> {
-  const globalFile = parseEnvFile(path.join(os.homedir(), ".pi-agy-fusion", "env"));
-  const projectFile = parseEnvFile(path.join(ctx.cwd, ".pi-agy-fusion", "env"));
-  const merged = { ...globalFile, ...projectFile };
+  const merged = {
+    ...parseEnvFile(legacyEnvFile()),
+    ...parseEnvFile(path.join(ctx.cwd, ".pi-agy-fusion", "env")),
+  };
   for (const key of Object.keys(merged)) {
     if (process.env[key] !== undefined) delete merged[key];
   }
@@ -149,7 +191,7 @@ function langfuseConfigFromEnv(): {
 async function ensureManager(ctx: ExtensionContext): Promise<WorkerManager> {
   if (state.manager) return state.manager;
   state.init ??= (async () => {
-    const directory = path.join(ctx.cwd, ".pi-agy-fusion");
+    const directory = resolveStateDir(ctx.cwd);
     const store = new WorkerStore({ directory });
     await store.init();
     const manager = new WorkerManager({
@@ -182,6 +224,13 @@ let piRef: ExtensionAPI;
 const notified = new Set<string>();
 /** Per-worker timestamp of the last activity-progress wake; throttles event-driven wakeups. */
 const progressWakeAt = new Map<string, number>();
+
+/** The `worker_*` tool base name, prefixed when coinstalled (`agy_worker_*`).
+ * Also used inside notification text so the supervisor is told the exact tool
+ * names available in this session. */
+function workerTool(base: string): string {
+  return registeredToolName(state.toolPrefix ?? "", base);
+}
 
 async function notifyImportant(
   pi: ExtensionAPI,
@@ -231,16 +280,16 @@ async function notifyImportant(
     const request = worker?.pendingRequests.find(
       (item) => item.state === "open" && (!eventRequestId || item.requestId === eventRequestId),
     );
-    message = `<worker-notification>\n<type>${request?.kind === "elicitation" ? "input_requested" : "permission_requested"}</type>\n<worker_id>${workerId}</worker_id>\n<label>${escapeXml(label)}</label>\n<request_id>${request?.requestId ?? "unknown"}</request_id>\n<next_action>Use worker_status or worker_respond for this specific request.</next_action>\n</worker-notification>`;
+    message = `<worker-notification>\n<type>${request?.kind === "elicitation" ? "input_requested" : "permission_requested"}</type>\n<worker_id>${workerId}</worker_id>\n<label>${escapeXml(label)}</label>\n<request_id>${request?.requestId ?? "unknown"}</request_id>\n<next_action>Use ${workerTool("worker_status")} or ${workerTool("worker_respond")} for this specific request.</next_action>\n</worker-notification>`;
     ctx.ui.notify(
       `Antigravity worker ${label} is waiting: ${request?.summary ?? "request"}`,
       "warning",
     );
   } else if (type === "acp_update") {
-    message = `<worker-notification>\n<type>progress</type>\n<worker_id>${workerId}</worker_id>\n<label>${escapeXml(label)}</label>\n<next_action>The worker is actively producing plans or tool calls. Inspect briefly with worker_status only if useful; act on problems, otherwise end your turn quietly without messaging the user.</next_action>\n</worker-notification>`;
+    message = `<worker-notification>\n<type>progress</type>\n<worker_id>${workerId}</worker_id>\n<label>${escapeXml(label)}</label>\n<next_action>The worker is actively producing plans or tool calls. Inspect briefly with ${workerTool("worker_status")} only if useful; act on problems, otherwise end your turn quietly without messaging the user.</next_action>\n</worker-notification>`;
   } else {
     const status = type.replace("worker_", "");
-    message = `<worker-notification>\n<type>${status}</type>\n<worker_id>${workerId}</worker_id>\n<label>${escapeXml(label)}</label>\n<next_action>Use worker_result for the final outcome or worker_activity for bounded details.</next_action>\n</worker-notification>`;
+    message = `<worker-notification>\n<type>${status}</type>\n<worker_id>${workerId}</worker_id>\n<label>${escapeXml(label)}</label>\n<next_action>Use ${workerTool("worker_result")} for the final outcome or ${workerTool("worker_activity")} for bounded details.</next_action>\n</worker-notification>`;
     ctx.ui.notify(
       `Antigravity worker ${label}: ${status}`,
       type === "worker_failed" || type === "worker_disconnected" ? "error" : "info",
@@ -304,7 +353,7 @@ function startHeartbeat(_ctx: ExtensionContext): void {
       piRef.sendMessage(
         {
           customType: "pi-agy-worker-notification",
-          content: `<worker-notification>\n<type>heartbeat</type>\n<active_workers>${active.length}</active_workers>\n${lines}\n<next_action>Active workers still running. Inspect with worker_status only if useful; report meaningful progress or act on problems, otherwise end your turn quietly without messaging the user.</next_action>\n</worker-notification>`,
+          content: `<worker-notification>\n<type>heartbeat</type>\n<active_workers>${active.length}</active_workers>\n${lines}\n<next_action>Active workers still running. Inspect with ${workerTool("worker_status")} only if useful; report meaningful progress or act on problems, otherwise end your turn quietly without messaging the user.</next_action>\n</worker-notification>`,
           display: false,
         },
         { triggerTurn: true, deliverAs: "followUp" },
@@ -336,7 +385,7 @@ function startInactivityMonitor(ctx: ExtensionContext): void {
         piRef.sendMessage(
           {
             customType: "pi-agy-worker-notification",
-            content: `<worker-notification>\n<type>inactivity_suspected</type>\n<worker_id>${worker.workerId}</worker_id>\n<quiet_ms>${ageMs}</quiet_ms>\n<next_action>Use worker_status; do not treat quietness as proof of failure.</next_action>\n</worker-notification>`,
+            content: `<worker-notification>\n<type>inactivity_suspected</type>\n<worker_id>${worker.workerId}</worker_id>\n<quiet_ms>${ageMs}</quiet_ms>\n<next_action>Use ${workerTool("worker_status")}; do not treat quietness as proof of failure.</next_action>\n</worker-notification>`,
             display: false,
           },
           { triggerTurn: true, deliverAs: "followUp" },
@@ -349,11 +398,102 @@ function startInactivityMonitor(ctx: ExtensionContext): void {
   state.inactivityTimer.unref?.();
 }
 
+function rosterRows(manager: WorkerManager): RosterRow[] {
+  return manager.listWorkers().map((worker) => ({
+    workerId: worker.workerId,
+    backend: "agy" as const,
+    piSessionId: worker.piSessionId,
+    status: worker.status,
+    label: worker.title ?? worker.prompt.replaceAll("\n", " "),
+    lastActivityAt: worker.lastActivityAt,
+    openRequests: worker.pendingRequests.filter((request) => request.state === "open").length,
+  }));
+}
+
+/** Roster → viewer loop shared by `/agy-workers` and the generic `/workers`
+ * alias. The generic alias uses a neutral title so it does not claim a
+ * backend name when this supervisor is the sole host. */
+async function runRoster(ctx: ExtensionContext, title: string): Promise<void> {
+  const manager = await ensureManager(ctx);
+  if (ctx.mode !== "tui") {
+    const workers = manager.listWorkers();
+    const body = workers.length
+      ? workers
+          .map(
+            (worker) =>
+              `${worker.workerId}  ${worker.status.padEnd(18)}  ${worker.title ?? worker.prompt.slice(0, 60)}`,
+          )
+          .join("\n")
+      : "No Antigravity workers recorded.";
+    piRef.sendMessage(
+      { customType: "pi-agy-worker-roster", content: body, display: true },
+      { triggerTurn: false },
+    );
+    return;
+  }
+  for (;;) {
+    const pick = await ctx.ui.custom<RosterPick | undefined>(
+      (tui, theme, keybindings, done) =>
+        new RosterOverlay(
+          tui,
+          asViewerTheme(theme),
+          keybindings,
+          manager,
+          done,
+          () => ctx.sessionManager.getSessionId?.(),
+          title,
+        ),
+      { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: "60%" } },
+    );
+    if (!pick || pick.action === "close") return;
+    if (pick.action === "view") {
+      await openWorkerViewer(ctx, manager, pick.workerId);
+    }
+  }
+}
+
+/** Viewer for one worker. `commandName` feeds inline usage/error hints so the
+ * `/agy-worker` and generic `/worker` aliases report themselves accurately. */
+async function runWorkerViewer(
+  ctx: ExtensionContext,
+  commandName: string,
+  args: string,
+): Promise<void> {
+  const manager = await ensureManager(ctx);
+  const workerId = args.trim();
+  if (!workerId) {
+    ctx.ui.notify(`usage: /${commandName} <workerId>`, "error");
+    return;
+  }
+  if (!manager.getWorker(workerId)) {
+    ctx.ui.notify(`unknown worker: ${workerId}`, "error");
+    return;
+  }
+  if (ctx.mode !== "tui") {
+    ctx.ui.notify(`/${commandName} requires interactive mode`, "error");
+    return;
+  }
+  await openWorkerViewer(ctx, manager, workerId);
+}
+
 export default function piAgyFusion(pi: ExtensionAPI): void {
   piRef = pi;
 
   pi.on("session_start", async (_event, ctx) => {
     state.ctx = ctx;
+    if (state.toolPrefix === undefined) {
+      // Every supervisor declares its backend-specific commands at load time,
+      // so by session_start all plugins are loaded regardless of order. Any
+      // foreign `*-workers` command (or a static `worker_spawn` tool) means we
+      // prefix our tools so the names can never collide.
+      const peerPresent = detectPeerSupervisor(pi.getCommands(), pi.getAllTools());
+      state.toolPrefix = resolveToolPrefix(peerPresent);
+      registerWorkerTools(pi, state.toolPrefix);
+    }
+    if (!state.aliasesRegistered) {
+      state.aliasesRegistered = true;
+      registerGenericAliases(pi);
+    }
     const manager = await ensureManager(ctx);
     startInactivityMonitor(ctx);
     startHeartbeat(ctx);
@@ -377,6 +517,8 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
     state.rosterWidget = undefined;
     if (state.inactivityTimer) clearInterval(state.inactivityTimer);
     state.inactivityTimer = undefined;
+    if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
+    state.heartbeatTimer = undefined;
     await state.exporter?.stop().catch(() => {});
     state.exporter = undefined;
     await state.manager?.shutdown();
@@ -385,16 +527,114 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
     state.init = undefined;
   });
 
+  // Advertise this supervisor's workers to peer rosters. The provision is
+  // synchronous so the generic `/workers` command in any host — ours or a
+  // peer's — collects rows in one pass and each row opens in its owner.
+  pi.events.on(COLLECT_CHANNEL, (provide: unknown) => {
+    if (typeof provide !== "function") return;
+    const manager = state.manager;
+    if (!manager) return;
+    const provider: RosterProvider = {
+      list: () => rosterRows(manager),
+      subscribe: (refresh) => manager.onEvent(() => refresh()),
+      open: async (workerId) => {
+        const ctx = state.ctx;
+        if (!ctx) throw new Error("agy supervisor context unavailable");
+        const worker = manager.getWorker(workerId);
+        if (!worker) throw new Error(`unknown worker: ${workerId}`);
+        if (ctx.mode !== "tui") throw new Error("worker viewer requires interactive mode");
+        await openWorkerViewer(ctx, manager, workerId);
+      },
+    };
+    (provide as (source: RosterProvider) => void)(provider);
+  });
+
+  // Only the permanent, backend-specific commands are registered statically.
+  // Tool names and the generic aliases are decided at session_start, once all
+  // plugins are loaded. Every backend command uses its full name, so load order
+  // never matters.
+  registerRosterCommand(pi, AGY_WORKERS_COMMAND, "Antigravity workers");
+  registerViewerCommand(pi, AGY_WORKER_COMMAND);
+}
+
+function registerRosterCommand(pi: ExtensionAPI, name: string, title: string): void {
+  pi.registerCommand(name, {
+    description: "Interactive Antigravity worker roster (activity viewer, steering, requests)",
+    handler: async (args, ctx) => {
+      if (name !== GENERIC_WORKERS_COMMAND) return runRoster(ctx, title);
+      const sources: RosterProvider[] = [];
+      pi.events.emit(COLLECT_CHANNEL, (source: RosterProvider) => sources.push(source));
+      const filter = args.trim().toLowerCase();
+      if (!filter && sources.length === 1) return runRoster(ctx, title);
+      for (;;) {
+        const rows = sources.flatMap((source) =>
+          source
+            .list()
+            .filter((row) => !filter || row.backend === filter)
+            .map((row) => ({ row, source })),
+        );
+        const labels = rows.map(
+          ({ row }, i) =>
+            `${i + 1}. [${row.backend}] ${row.workerId}  ${row.status}  ${row.label.slice(0, 60)}`,
+        );
+        if (ctx.mode !== "tui" || !rows.length) {
+          pi.sendMessage(
+            {
+              customType: "pi-agy-worker-roster",
+              content: labels.join("\n") || "No workers recorded.",
+              display: true,
+            },
+            { triggerTurn: false },
+          );
+          return;
+        }
+        const selected = await ctx.ui.select("Workers", labels);
+        if (!selected) return;
+        const entry = rows[labels.indexOf(selected)];
+        if (entry) await entry.source.open(entry.row.workerId);
+      }
+    },
+  });
+}
+
+function registerViewerCommand(pi: ExtensionAPI, name: string): void {
+  pi.registerCommand(name, {
+    description: `Open the live activity viewer for one worker: /${name} <workerId>`,
+    handler: async (args, ctx) => runWorkerViewer(ctx, name, args),
+  });
+}
+
+/**
+ * Standalone aliases `/workers` and `/worker`. Claimed only when no plugin has
+ * already declared those names (even as a suffixed `workers:N`); a peer host
+ * that owns the generic roster keeps it, and this extension still contributes
+ * rows through the collect contract.
+ */
+function registerGenericAliases(pi: ExtensionAPI): void {
+  const claimed = declaredCommandBaseNames(pi.getCommands());
+  if (shouldClaimAlias(claimed, GENERIC_WORKERS_COMMAND)) {
+    registerRosterCommand(pi, GENERIC_WORKERS_COMMAND, "Workers");
+  }
+  if (shouldClaimAlias(claimed, GENERIC_WORKER_COMMAND)) {
+    registerViewerCommand(pi, GENERIC_WORKER_COMMAND);
+  }
+}
+
+/** Registers the supervisor tools under `prefix` ("" alone, "agy_" alongside
+ * another supervisor). Called once, after the first session_start. */
+function registerWorkerTools(pi: ExtensionAPI, prefix: ToolPrefix): void {
+  const name = (base: string) => registeredToolName(prefix, base);
+
   pi.registerTool(
     defineTool({
-      name: "worker_spawn",
+      name: name("worker_spawn"),
       label: "Spawn Antigravity Worker",
       description:
         "Start or enqueue an independent worker in the official Antigravity agy ACP harness. Returns promptly with a stable worker ID; worker activity is not automatically inserted into supervisor context.",
       promptSnippet: "Delegate implementation work to an independent Antigravity worker",
       promptGuidelines: [
-        "Use worker_spawn for independent implementation tasks that benefit from the Antigravity harness.",
-        "Do not assume worker output is visible after spawning; use worker_result or bounded worker_activity explicitly.",
+        `Use ${name("worker_spawn")} for independent implementation tasks that benefit from the Antigravity harness.`,
+        `Use ${name("worker_result")} or bounded ${name("worker_activity")} for this worker.`,
         "When multiple workers edit the same repository, prefer workspacePolicy git-worktree unless tasks are truly read-only or non-overlapping.",
       ],
       parameters: Type.Object({
@@ -501,7 +741,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
         };
         const worker = await manager.spawnWorker(input);
         return text(
-          `Worker queued or started.\n${formatWorker(worker)}\n\nUse worker_status, worker_result, or bounded worker_activity with this workerId.`,
+          `Worker queued or started.\n${formatWorker(worker)}\n\nUse ${name("worker_status")}, ${name("worker_result")}, or bounded ${name("worker_activity")} with this workerId.`,
           compactWorker(worker),
         );
       },
@@ -510,7 +750,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
 
   pi.registerTool(
     defineTool({
-      name: "worker_set_mode",
+      name: name("worker_set_mode"),
       label: "Set Worker Session Mode",
       description:
         "Change the permission mode of a live worker session (e.g. to an accept-edits style mode advertised by agy). This uses the ACP control plane (session/set_config_option), not the prompt queue: it applies immediately without waiting for the current turn, even while the worker is blocked on a permission request.",
@@ -539,7 +779,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
 
   pi.registerTool(
     defineTool({
-      name: "worker_list",
+      name: name("worker_list"),
       label: "List Antigravity Workers",
       description:
         "List compact local worker states and open pending-input flags without returning worker transcripts.",
@@ -558,7 +798,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
 
   pi.registerTool(
     defineTool({
-      name: "worker_status",
+      name: name("worker_status"),
       label: "Antigravity Worker Status",
       description:
         "Inspect one worker's state, capabilities, and pending requests without returning its full transcript.",
@@ -576,7 +816,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
 
   pi.registerTool(
     defineTool({
-      name: "worker_result",
+      name: name("worker_result"),
       label: "Antigravity Worker Result",
       description:
         "Return a worker's final outcome and artifact/workspace references. Running workers return state only, not transcript details.",
@@ -599,7 +839,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
 
   pi.registerTool(
     defineTool({
-      name: "worker_activity",
+      name: name("worker_activity"),
       label: "Antigravity Worker Activity",
       description:
         "Retrieve bounded recent local journal events for one worker. This explicitly enters supervisor context; use small limits and filters.",
@@ -636,7 +876,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
 
   pi.registerTool(
     defineTool({
-      name: "worker_steer",
+      name: name("worker_steer"),
       label: "Steer Antigravity Worker",
       description:
         "Send an additional instruction to a running worker using ACP session/prompt steering semantics. This does not pause execution or guarantee interruption timing.",
@@ -653,7 +893,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
 
   pi.registerTool(
     defineTool({
-      name: "worker_cancel",
+      name: name("worker_cancel"),
       label: "Cancel Antigravity Worker",
       description:
         "Cancel the worker's current ACP turn. Cancellation does not delete the recorded conversation or workspace; continuation semantics depend on validated harness capabilities.",
@@ -670,7 +910,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
 
   pi.registerTool(
     defineTool({
-      name: "worker_respond",
+      name: name("worker_respond"),
       label: "Respond to Antigravity Worker Request",
       description:
         "Resolve a specific currently open worker permission or input request. Stale, cancelled, answered, or invalidated requests are rejected.",
@@ -735,7 +975,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
 
   pi.registerTool(
     defineTool({
-      name: "worker_trace",
+      name: name("worker_trace"),
       label: "Query Worker Trace",
       description:
         "Query Langfuse observations for a worker trace. Returns a bounded summary — never raw payloads. Requires Langfuse export to be enabled.",
@@ -827,7 +1067,7 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
 
   pi.registerTool(
     defineTool({
-      name: "langfuse_export_status",
+      name: name("langfuse_export_status"),
       label: "Langfuse Export Status",
       description: "Report Langfuse exporter health: queue depth, drops, failures, checkpoints.",
       promptSnippet: "Report Langfuse exporter health",
@@ -842,65 +1082,6 @@ export default function piAgyFusion(pi: ExtensionAPI): void {
       },
     }),
   );
-
-  pi.registerCommand("agy-workers", {
-    description: "Interactive Antigravity worker roster (activity viewer, steering, requests)",
-    handler: async (_args, ctx) => {
-      const manager = await ensureManager(ctx);
-      if (ctx.mode !== "tui") {
-        const workers = manager.listWorkers();
-        const body = workers.length
-          ? workers
-              .map(
-                (worker) =>
-                  `${worker.workerId}  ${worker.status.padEnd(18)}  ${worker.title ?? worker.prompt.slice(0, 60)}`,
-              )
-              .join("\n")
-          : "No Antigravity workers recorded.";
-        pi.sendMessage(
-          { customType: "pi-agy-worker-roster", content: body, display: true },
-          { triggerTurn: false },
-        );
-        return;
-      }
-      // Roster → viewer loop: closing a viewer returns to the roster until the
-      // user closes the roster itself.
-      for (;;) {
-        const pick = await ctx.ui.custom<RosterPick | undefined>(
-          (tui, theme, keybindings, done) =>
-            new RosterOverlay(tui, asViewerTheme(theme), keybindings, manager, done, () =>
-              ctx.sessionManager.getSessionId?.(),
-            ),
-          { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: "60%" } },
-        );
-        if (!pick || pick.action === "close") return;
-        if (pick.action === "view") {
-          await openWorkerViewer(ctx, manager, pick.workerId);
-        }
-      }
-    },
-  });
-
-  pi.registerCommand("agy-worker", {
-    description: "Open the live activity viewer for one worker: /agy-worker <workerId>",
-    handler: async (args, ctx) => {
-      const manager = await ensureManager(ctx);
-      const workerId = args.trim();
-      if (!workerId) {
-        ctx.ui.notify("usage: /agy-worker <workerId>", "error");
-        return;
-      }
-      if (!manager.getWorker(workerId)) {
-        ctx.ui.notify(`unknown worker: ${workerId}`, "error");
-        return;
-      }
-      if (ctx.mode !== "tui") {
-        ctx.ui.notify("/agy-worker requires interactive mode", "error");
-        return;
-      }
-      await openWorkerViewer(ctx, manager, workerId);
-    },
-  });
 }
 
 function asViewerTheme(theme: unknown): ViewerTheme {

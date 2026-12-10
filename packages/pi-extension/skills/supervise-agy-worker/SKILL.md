@@ -7,6 +7,8 @@ description: How to delegate implementation work to Antigravity (agy acp) worker
 
 You are the supervisor. Workers are independent `agy acp` processes with their own agent loop, tools, and context. You never see their output unless you ask for it; they never see your conversation.
 
+When `agy_worker_spawn` is available, use the `agy_` prefix on every tool in this guide (including `agy_langfuse_export_status`). Unprefixed tools may belong to another supervisor.
+
 ## When to delegate
 
 Delegate work that is parallelizable, long-running, or benefits from isolation. Do it yourself when the task is small, tightly coupled to the current conversation, or when you would just end up re-explaining everything anyway.

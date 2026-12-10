@@ -5,6 +5,7 @@ coverage/
 *.log
 .DS_Store
 .pi-agy-fusion/
+.pi-agy-supervisor/
 tmp/
 .pytest_cache/
 __pycache__/
